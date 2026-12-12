@@ -25,6 +25,7 @@
 #include "app/k10_gps.h"
 #include "app/k10_nmea.h"
 #include "audio.h"
+#include "board.h"
 #include "driver/backlight.h"
 #include "driver/bk4819.h"
 #include "driver/bk4819-regs.h"
@@ -52,7 +53,8 @@
 
 static uint8_t  gFrame[K10_APRS_FRAME_MAX];
 static uint8_t  gLen;
-static uint16_t gSinceBeacon = 0xFFFF;    /* seconds since the last position frame */
+static bool   gHasBeaconed = false;        /* true once a position has been sent */
+static uint16_t gSinceBeacon = 0;          /* seconds since the last position frame */
 static uint16_t gDue;                     /* seconds towards the next automatic beacon */
 
 /* ------------------------------------------------------------------ AFSK */
@@ -101,7 +103,14 @@ static bool tx_denied(void)
         return true;
     if (TX_freq_check(gTxVfo->pTX->Frequency) != 0 && gTxVfo->TX_LOCK) return true;
     if (gBatteryDisplayLevel == 0 || gBatteryDisplayLevel > 6) return true;
-    return gTxVfo->Modulation != MODULATION_FM;
+    if (gTxVfo->Modulation != MODULATION_FM) return true;
+
+    /* Real-time voltage check: block TX if battery is critically low.
+     * gBatteryVoltageAverage is updated every ~500 ms by BATTERY_GetReadings().
+     * Values are in 10 mV units after calibration divisor. */
+    if (gBatteryVoltageAverage < 600u)          /* approx. 6.0 V: critical */
+        return true;
+    return false;
 }
 
 static void show(const char *what)
@@ -119,6 +128,8 @@ static void on_air(const char *what)
 {
     show(what);
     BACKLIGHT_TurnOn();
+    /* Yield the ADC for battery monitoring while we transmit */
+    K10_AprsRx_YieldAdc();
     K10_AprsRx_Suspend(true);                   /* the ADC and the ring are idle while we send */
     if (gK10Aprs.side_tone)
         AUDIO_PlayBeep(BEEP_1KHZ_60MS_OPTIONAL);
@@ -140,6 +151,16 @@ static void on_air(const char *what)
     BK4819_ToggleGpioOut(BK4819_GPIO1_PIN29_PA_ENABLE, false);
     RADIO_SetupRegisters(true);
     K10_AprsRx_Suspend(false);
+
+    /*
+     * Do NOT sample battery immediately after TX. The PA load sags the
+     * battery voltage for several hundred ms; sampling now would record an
+     * artificially low value that corrupts the 4-sample rolling average and
+     * can trigger a false LOW BATTERY indication. The main loop samples
+     * battery every ~500 ms (BATTERY_GetReadings), which will capture the
+     * recovered voltage. The pre-TX tx_denied() check already guards against
+     * transmitting on a critically low battery using that same average.
+     */
     gUpdateDisplay = true;
     gUpdateStatus = true;
 }
@@ -176,11 +197,12 @@ uint8_t K10_Aprs_SendPosition(void)
         return K10_APRS_TX_NOCALL;
     if (!own_position(&lat, &lon, &spd, &crs))
         return K10_APRS_TX_NOPOS;
-    if (tx_denied() || (gK10Aprs.pos_inter && gSinceBeacon < gK10Aprs.pos_inter))
+    if (tx_denied() || (gK10Aprs.pos_inter && gHasBeaconed && gSinceBeacon < gK10Aprs.pos_inter))
         return K10_APRS_TX_BUSY;
 
     gLen = K10_Aprs_FramePosition(gFrame, &gK10Aprs, lat, lon, spd, crs);
     gSinceBeacon = 0;
+    gHasBeaconed = true;
     gDue = 0;
     on_air("POSITION");
     return K10_APRS_TX_OK;
@@ -200,10 +222,17 @@ uint8_t K10_Aprs_SendTo(const char *peer, const char *text, uint16_t id)
 uint8_t K10_Aprs_SendMessage(const char *text)
 {
     static uint16_t id;
+    static bool     sms_ack_was = false;
     char to[K10_APRS_CALL_LEN + 4];
 
     if (!gK10Aprs.to[0])
         return K10_APRS_TX_NOCALL;
+
+    /* Reset message ID when SMS ACK mode is toggled off and back on. */
+    if (gK10Aprs.sms_ack && !sms_ack_was)
+        id = 1;
+    sms_ack_was = gK10Aprs.sms_ack;
+
     if (gK10Aprs.sms_ack && (++id > 999 || id == 0))
         id = 1;
     K10_Aprs_CallText(to, gK10Aprs.to, gK10Aprs.to_ssid);
@@ -218,9 +247,14 @@ void K10_Aprs_Tick500ms(void)
     if (++half < 2)
         return;
     half = 0;
-    if (gSinceBeacon < 0xFFFF)
+    if (gHasBeaconed && gSinceBeacon < 65535u)
         gSinceBeacon++;
     if (!gK10Aprs.pos_period) {
+        gDue = 0;
+        return;
+    }
+    /* Suspend automatic beacons when the battery is critically low. */
+    if (gBatteryVoltageAverage < 600u) {
         gDue = 0;
         return;
     }

@@ -242,7 +242,7 @@ int16_t           gVFO_RSSI[2];
 uint8_t           gVFO_RSSI_bar_level[2];
 
 uint8_t           gReducedService;
-uint8_t           gBatteryVoltageIndex;
+volatile uint8_t  gBatteryVoltageIndex;
 bool              gCssBackgroundScan;
 
 volatile bool     gScheduleScanListen = true;

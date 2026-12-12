@@ -281,13 +281,24 @@ void BOARD_ADC_GetBatteryInfo(uint16_t *pVoltage, uint16_t *pCurrent)
      * back for this conversion */
     const bool aprsRx = K10_AprsRx_YieldAdc();
 #endif
+    /* Disable interrupts while reconfiguring ADC registers to prevent a TIM15
+     * triggered APRS DMA sample from corrupting the battery conversion setup. */
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
     LL_ADC_REG_StartConversionSWStart(ADC1);
     while (!LL_ADC_IsActiveFlag_EOS(ADC1))
         ;
     LL_ADC_ClearFlag_JEOS(ADC1);
 
     *pVoltage = LL_ADC_REG_ReadConversionData12(ADC1);
+    /* NOTE: The UV-K10 Pro has no dedicated current-sense ADC channel, so
+     * battery current is not measured here. *pCurrent is left at 0 which means
+     * charging detection in BATTERY_GetReadings() (which checks gBatteryCurrent
+     * against 501) will always report "not charging". A future revision with a
+     * current-sense resistor can populate this from a second ADC channel. */
     *pCurrent = 0;
+    if (primask == 0u)
+        __enable_irq();
 #ifdef ENABLE_K10
     if (aprsRx)
         K10_AprsRx_ResumeAdc();

@@ -981,8 +981,8 @@ void MENU_AcceptSetting(void)
                     &gEeprom.KEY_1_SHORT_PRESS_ACTION,
                     &gEeprom.KEY_1_LONG_PRESS_ACTION,
 #else
-                    &gEeprom.KEY_3_SHORT_PRESS_ACTION,
-                    &gEeprom.KEY_3_LONG_PRESS_ACTION,
+                    &gEeprom.KEY_1_SHORT_PRESS_ACTION,
+                    &gEeprom.KEY_1_LONG_PRESS_ACTION,
 #endif
                     &gEeprom.KEY_M_LONG_PRESS_ACTION};
                 uint8_t sel = (uint8_t)gSubMenuSelection;
@@ -995,7 +995,6 @@ void MENU_AcceptSetting(void)
             break;
 
 #ifdef ENABLE_FEAT_F4HWN
-        case MENU_SET_PWR:
             gSetting_set_pwr = gSubMenuSelection;
             gRequestSaveChannel = 1;
             break;

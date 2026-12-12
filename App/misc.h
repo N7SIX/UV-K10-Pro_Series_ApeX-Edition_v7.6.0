@@ -375,7 +375,7 @@ extern uint8_t               gVFO_RSSI_bar_level[2];
 
 // battery critical, limit functionality to minimum
 extern uint8_t               gReducedService;
-extern uint8_t               gBatteryVoltageIndex;
+extern volatile uint8_t      gBatteryVoltageIndex;
 
 // we are searching CTCSS/DCS inside RX ctcss/dcs menu
 extern bool         gCssBackgroundScan;

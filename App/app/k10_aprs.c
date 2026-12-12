@@ -70,6 +70,18 @@ static void defaults(void)
     strcpy(gK10Aprs.to, "APK10");
 }
 
+static bool callsign_valid(const char *call)
+{
+    if (!call[0])
+        return false;
+    for (uint8_t i = 0; i < K10_APRS_CALL_LEN && call[i]; i++) {
+        char c = call[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-'))
+            return false;
+    }
+    return true;
+}
+
 void K10_Aprs_Init(void)
 {
     PY25Q16_ReadBuffer(CFG_ADDR, &gK10Aprs, sizeof(gK10Aprs));
@@ -78,7 +90,8 @@ void K10_Aprs_Init(void)
         c->pos_inter > K10_APRS_POS_INTER_MAX || c->pos_period > K10_APRS_POS_PERIOD_MAX ||
         c->pos_fmt > K10_APRS_FMT_MICE || c->pos_src > K10_APRS_SRC_BT ||
         c->sms_delay > K10_APRS_SMS_DELAY_MAX || c->ssid > 15 || c->to_ssid > 15 ||
-        c->path >= K10_APRS_PATHS || c->symbol >= K10_APRS_SYMBOLS)
+        c->path >= K10_APRS_PATHS || c->symbol >= K10_APRS_SYMBOLS ||
+        !callsign_valid(c->call) || !callsign_valid(c->to))
         defaults();
     gK10Aprs.call[6] = 0;
     gK10Aprs.to[6] = 0;
@@ -175,12 +188,51 @@ bool K10_Aprs_BoxRead(uint8_t box, uint8_t n, k10_aprs_rec_t *rec)
 
 bool K10_Aprs_BoxAdd(uint8_t box, const k10_aprs_rec_t *rec)
 {
+    /* Dedup: do not store an identical record (same peer + same text) twice. */
+    for (uint8_t i = 0; i < BOX_SLOTS; i++) {
+        const uint8_t st = slot_state(box, i);
+        if (st == REC_EMPTY || st == REC_DELETED)
+            continue;
+        k10_aprs_rec_t existing;
+        if (!K10_Aprs_BoxRead(box, i, &existing))
+            continue;
+        if (strcmp(existing.peer, rec->peer) == 0 && strcmp(existing.text, rec->text) == 0)
+            return true;                       /* already stored: skip the write */
+    }
+
     uint8_t s = 0;
     while (s < BOX_SLOTS && slot_state(box, s) != REC_EMPTY)
         s++;
-    if (s == BOX_SLOTS) {                     /* full: start again from empty */
+    if (s == BOX_SLOTS) {                     /* full: compact by keeping newest records */
+        /* Collect all valid records, keep the newest (BOX_SLOTS-1), erase, rewrite. */
+        k10_aprs_rec_t kept[BOX_SLOTS - 1];
+        uint8_t kept_count = 0;
+
+        /* Find the record with the oldest utc to drop (make room for the new one). */
+        for (uint8_t i = 0; i < BOX_SLOTS; i++) {
+            const uint8_t st = slot_state(box, i);
+            if (st == REC_EMPTY || st == REC_DELETED)
+                continue;
+            k10_aprs_rec_t r;
+            if (!K10_Aprs_BoxRead(box, i, &r))
+                continue;
+            if (kept_count < BOX_SLOTS - 1) {
+                kept[kept_count++] = r;
+            } else {
+                /* Find the oldest in kept to potentially replace */
+                uint8_t oldest = 0;
+                for (uint8_t k = 1; k < kept_count; k++)
+                    if (kept[k].utc < kept[oldest].utc)
+                        oldest = k;
+                if (r.utc > kept[oldest].utc) {
+                    kept[oldest] = r;
+                }
+            }
+        }
         K10_Aprs_BoxClear(box);
-        s = 0;
+        for (uint8_t i = 0; i < kept_count; i++)
+            PY25Q16_WriteBuffer(slot_addr(box, i), &kept[i], sizeof(kept[i]), false);
+        s = kept_count;
     }
     PY25Q16_WriteBuffer(slot_addr(box, s), rec, sizeof(*rec), false);
     return true;

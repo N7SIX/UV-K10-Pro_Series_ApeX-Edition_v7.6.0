@@ -725,6 +725,8 @@ void SETTINGS_LoadCalibration(void)
         // Stock block present but mirrored from K5/K1. Ensure the thresholds
         // that lack defaults are populated with K10-safe values so an
         // erased/0xFFFF entry never triggers a false low-battery on 8V.
+        if (gBatteryCalibration[0] >= 4096u) gBatteryCalibration[0] = 1500; // ~6.5V empty
+        if (gBatteryCalibration[1] >= 4096u) gBatteryCalibration[1] = 1650; // ~6.9V low threshold
         if (gBatteryCalibration[2] >= 4096u) gBatteryCalibration[2] = 1800;
         if (gBatteryCalibration[4] >= 4096u) gBatteryCalibration[4] = 2050;
     }
@@ -733,6 +735,13 @@ void SETTINGS_LoadCalibration(void)
     // the reading to "critical". Fall back to a nominal value (RAM only).
     if (gBatteryCalibration[3] < 1500 || gBatteryCalibration[3] > 3500)
         gBatteryCalibration[3] = 2000;
+    // Sanity-check the low/empty thresholds: a corrupted or erased value
+    // below 500 or above 4000 would make every reading look "low". Fall back
+    // to K10 defaults (RAM only; not persisted).
+    if (gBatteryCalibration[0] < 500u || gBatteryCalibration[0] > 4000u)
+        gBatteryCalibration[0] = 1500;
+    if (gBatteryCalibration[1] < 500u || gBatteryCalibration[1] > 4000u)
+        gBatteryCalibration[1] = 1650;
     gBatteryCalibration[5] = 2300;
 
     #ifdef ENABLE_VOX
