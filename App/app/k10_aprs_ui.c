@@ -595,6 +595,7 @@ void K10_Aprs_Menu(void)
     uint8_t cur = 0, top = 0;
     char s[40];
     wait_release();
+    K10_AprsRx_Suspend(false);   /* re-enable ADC for APRS RX */
     for (;;) {
         if (cur < top) top = cur;
         if (cur >= top + 6u) top = (uint8_t)(cur - 5u);
