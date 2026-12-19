@@ -1,4 +1,4 @@
-/* Copyright 2025 muzkr https://github.com/muzkr
+﻿/* Copyright 2025 muzkr https://github.com/muzkr
  * Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -1222,7 +1222,7 @@ void BK4819_TurnsOffTones_TurnsOnRX(void)
     //  - FFSK1200/2400 (REG_58 mode 011, 0x70C9): nothing transmitted.
     // The BK4829 Application Notes state the 2400 variants (FSK2400 / MDC2400)
     // require Beken's proprietary macros, i.e. extra register config the public
-    // datasheet does not expose — the documented mode bits alone are not enough.
+    // datasheet does not expose â€” the documented mode bits alone are not enough.
     // The throughput win therefore comes from multi-block framing, not 2400 bps.
     void BK4819_SetupAircopy(void)
     {
@@ -1532,9 +1532,9 @@ void BK4819_GenTail(uint8_t Tail)
     //
     // <14:13> 0 CTCSS tail mode selection (only valid when REG_52 <15> = 1)
     //         00 = for 134.4Hz CTCSS Tail when CDCSS mode
-    //         01 = CTCSS0 120° phase shift
-    //         10 = CTCSS0 180° phase shift
-    //         11 = CTCSS0 240° phase shift
+    //         01 = CTCSS0 120Â° phase shift
+    //         10 = CTCSS0 180Â° phase shift
+    //         11 = CTCSS0 240Â° phase shift
     //
     // <12>    0 CTCSSDetectionThreshold Mode
     //         1 = ~0.1%
@@ -1563,9 +1563,9 @@ void BK4819_GenTail(uint8_t Tail)
 
     if (Tail <= 3)
         // 0: 134.4Hz CTCSS Tail
-        // 1: 120° phase shift
-        // 2: 180° phase shift
-        // 3: 240° phase shift
+        // 1: 120Â° phase shift
+        // 2: 180Â° phase shift
+        // 3: 240Â° phase shift
         // Bit 15 (0x8000) must be set to enable the CTCSS/134.4Hz tail generation.
         // Without it no turn-off tone is emitted at end of TX, leaving a DCS squelch tail.
         BK4819_WriteRegister(BK4819_REG_52, 0x828F | (Tail << 13));
@@ -1583,7 +1583,7 @@ void BK4819_PlayCDCSSTail(void)
 void BK4819_PlayCTCSSTail(void)
 {
     #ifdef ENABLE_CTCSS_TAIL_PHASE_SHIFT
-        BK4819_GenTail(2);       // 180° phase shift
+        BK4819_GenTail(2);       // 180Â° phase shift
     #else
         BK4819_GenTail(4);       // 55Hz tone freq
     #endif
@@ -1955,15 +1955,14 @@ void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
     if (gEeprom.ROGER == ROGER_MODE_ROGER) {
         BK4819_PlayRogerNormal(Bandwidth);
 #ifdef ENABLE_K10
-    } else if (gEeprom.ROGER == ROGER_MODE_MDC ||
-               gEeprom.ROGER == ROGER_MODE_MDC_EP ||
-               gEeprom.ROGER == ROGER_MODE_MDC_2P ||
-               gEeprom.ROGER == ROGER_MODE_MDC_EL) {
-        uint8_t mdc_preamble = gEeprom.MDC1200_PREAMBLE_DURATION;
-        if (gEeprom.ROGER == ROGER_MODE_MDC_EP)   mdc_preamble = 8u;  // extended preamble
-        if (gEeprom.ROGER == ROGER_MODE_MDC_2P)   mdc_preamble = 2u;  // 2-cycle preamble
-        if (gEeprom.ROGER == ROGER_MODE_MDC_EL)   mdc_preamble = 12u; // extra-long preamble
-        MDC1200_SendPostID(mdc_preamble);
+    } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
+        MDC1200_SendPostID(1);
+    } else if (gEeprom.ROGER == ROGER_MODE_MDC_EP) {
+        MDC1200_SendPostID(8);
+    } else if (gEeprom.ROGER == ROGER_MODE_MDC_2P) {
+        MDC1200_SendPostID(2);
+    } else if (gEeprom.ROGER == ROGER_MODE_MDC_EL) {
+        MDC1200_SendPostID(12);
 #else
     } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
         BK4819_PlayRogerMDC();
@@ -2012,3 +2011,4 @@ void BK4819_PlayDTMFEx(bool bLocalLoopback, char Code)
 
     BK4819_ExitTxMute();
 }
+

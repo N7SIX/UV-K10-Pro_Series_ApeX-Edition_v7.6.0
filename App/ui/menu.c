@@ -219,9 +219,11 @@ const char gSubMenu_ROGER[][8] FW_ASSET =
     "OFF",
     "ROGER",
     "MDC",
+#ifndef ENABLE_K10
     "MDC-EP",
     "MDC-2P",
     "MDC-EL"
+#endif
 };
 
 #ifdef ENABLE_K10

@@ -149,7 +149,7 @@ static size_t MDC1200_EncodePostID(uint8_t *packet, uint16_t unit_id)
 
 static uint16_t MDC1200_ScaleFrequency(uint16_t frequency)
 {
-    return (uint16_t)((((uint32_t)frequency * 1353245u) + (1u << 16)) >> 17);
+    return (((uint32_t)frequency * 1353245u) + (1u << 16)) >> 17;
 }
 
 /*
@@ -164,7 +164,6 @@ void MDC1200_SendPostID(uint8_t preamble_cycles)
 {
     uint16_t saved_reg30;
     uint8_t packet[MDC1200_PACKET_CAP];
-    const unsigned int cycles = (preamble_cycles != 0u) ? preamble_cycles : 1u;
     const unsigned int mdc_size =
         (unsigned int)MDC1200_EncodePostID(packet, gEeprom.MDC1200_ID);
 
@@ -221,11 +220,9 @@ void MDC1200_SendPostID(uint8_t preamble_cycles)
 
         /*
          * Gen8.5 preamble: 33 space symbols (1800 Hz), then 20 mark
-         * symbols (1200 Hz), repeated preamble_cycles times. With MDCPre
-         * OFF the normal one-cycle preamble is still sent; +1..+7 use the
-         * stored 2..8 extended cycles exactly as the current menu maps them.
+         * symbols (1200 Hz), repeated preamble_cycles times.
          */
-        for (unsigned int cycle = 0u; cycle < cycles; ++cycle) {
+        for (unsigned int cycle = 0u; cycle < preamble_cycles; ++cycle) {
             for (unsigned int symbol = 0u; symbol < 33u; ++symbol)
                 MDC_TX_SEND_SYMBOL(0u);
             for (unsigned int symbol = 0u; symbol < 20u; ++symbol)

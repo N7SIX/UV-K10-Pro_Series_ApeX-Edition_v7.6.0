@@ -1,4 +1,4 @@
-/* Copyright 2025 muzkr https://github.com/muzkr
+﻿/* Copyright 2025 muzkr https://github.com/muzkr
  * Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -1388,9 +1388,9 @@ void BK4819_GenTail(uint8_t Tail)
     //
     // <14:13> 0 CTCSS tail mode selection (only valid when REG_52 <15> = 1)
     //         00 = for 134.4Hz CTCSS Tail when CDCSS mode
-    //         01 = CTCSS0 120° phase shift
-    //         10 = CTCSS0 180° phase shift
-    //         11 = CTCSS0 240° phase shift
+    //         01 = CTCSS0 120Â° phase shift
+    //         10 = CTCSS0 180Â° phase shift
+    //         11 = CTCSS0 240Â° phase shift
     //
     // <12>    0 CTCSSDetectionThreshold Mode
     //         1 = ~0.1%
@@ -1422,13 +1422,13 @@ void BK4819_GenTail(uint8_t Tail)
         case 0: // 134.4Hz CTCSS Tail
             BK4819_WriteRegister(BK4819_REG_52, 0x828F);   // 1 00 0 001010 001111
             break;
-        case 1: // 120° phase shift
+        case 1: // 120Â° phase shift
             BK4819_WriteRegister(BK4819_REG_52, 0xA28F);   // 1 01 0 001010 001111
             break;
-        case 2: // 180° phase shift
+        case 2: // 180Â° phase shift
             BK4819_WriteRegister(BK4819_REG_52, 0xC28F);   // 1 10 0 001010 001111
             break;
-        case 3: // 240° phase shift
+        case 3: // 240Â° phase shift
             BK4819_WriteRegister(BK4819_REG_52, 0xE28F);   // 1 11 0 001010 001111
             break;
         case 4: // 55Hz tone freq
@@ -1446,7 +1446,7 @@ void BK4819_PlayCDCSSTail(void)
 void BK4819_PlayCTCSSTail(void)
 {
     #ifdef ENABLE_CTCSS_TAIL_PHASE_SHIFT
-        BK4819_GenTail(2);       // 180° phase shift
+        BK4819_GenTail(2);       // 180Â° phase shift
     #else
         BK4819_GenTail(4);       // 55Hz tone freq
     #endif
@@ -1838,7 +1838,7 @@ void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
                gEeprom.ROGER == ROGER_MODE_MDC_EP ||
                gEeprom.ROGER == ROGER_MODE_MDC_2P ||
                gEeprom.ROGER == ROGER_MODE_MDC_EL) {
-        MDC1200_SendPostID();
+        MDC1200_SendPostID(1);
 #else
     } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
         BK4819_PlayRogerMDC();
@@ -1885,3 +1885,5 @@ void BK4819_PlayDTMFEx(bool bLocalLoopback, char Code)
 
     BK4819_ExitTxMute();
 }
+
+
