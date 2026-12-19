@@ -1954,14 +1954,25 @@ void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
 {
     if (gEeprom.ROGER == ROGER_MODE_ROGER) {
         BK4819_PlayRogerNormal(Bandwidth);
+#ifdef ENABLE_K10
+    } else if (gEeprom.ROGER == ROGER_MODE_MDC ||
+               gEeprom.ROGER == ROGER_MODE_MDC_EP ||
+               gEeprom.ROGER == ROGER_MODE_MDC_2P ||
+               gEeprom.ROGER == ROGER_MODE_MDC_EL) {
+        uint8_t mdc_preamble = gEeprom.MDC1200_PREAMBLE_DURATION;
+        if (gEeprom.ROGER == ROGER_MODE_MDC_EP)   mdc_preamble = 8u;  // extended preamble
+        if (gEeprom.ROGER == ROGER_MODE_MDC_2P)   mdc_preamble = 2u;  // 2-cycle preamble
+        if (gEeprom.ROGER == ROGER_MODE_MDC_EL)   mdc_preamble = 12u; // extra-long preamble
+        MDC1200_SendPostID(mdc_preamble);
+#else
     } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
         BK4819_PlayRogerMDC();
-    }
 #ifdef N7SIX_APEX
-    else if (gEeprom.ROGER >= ROGER_MODE_MDC_EP && gEeprom.ROGER <= ROGER_MODE_MDC_EL) {
+    } else if (gEeprom.ROGER >= ROGER_MODE_MDC_EP && gEeprom.ROGER <= ROGER_MODE_MDC_EL) {
         MDC_PlayApexRoger(Bandwidth);
-    }
 #endif
+#endif
+    }
 }
 
 void BK4819_Enable_AfDac_DiscMode_TxDsp(void)
