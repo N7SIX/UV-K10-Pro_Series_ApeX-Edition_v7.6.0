@@ -1833,14 +1833,11 @@ void BK4819_PlayRoger(BK4819_FilterBandwidth_t Bandwidth)
     if (gEeprom.ROGER == ROGER_MODE_ROGER) {
         BK4819_PlayRogerNormal(Bandwidth);
 #ifdef ENABLE_K10
-    } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
-        MDC1200_SendPostID(1);
-    } else if (gEeprom.ROGER == ROGER_MODE_MDC_EP) {
-        MDC1200_SendPostID(8);
-    } else if (gEeprom.ROGER == ROGER_MODE_MDC_2P) {
-        MDC1200_SendPostID(2);
-    } else if (gEeprom.ROGER == ROGER_MODE_MDC_EL) {
-        MDC1200_SendPostID(12);
+    } else if (gEeprom.ROGER == ROGER_MODE_MDC ||
+               gEeprom.ROGER == ROGER_MODE_MDC_EP ||
+               gEeprom.ROGER == ROGER_MODE_MDC_2P ||
+               gEeprom.ROGER == ROGER_MODE_MDC_EL) {
+        MDC1200_SendPostID(gEeprom.MDC1200_PREAMBLE_DURATION);
     }
 #else
     } else if (gEeprom.ROGER == ROGER_MODE_MDC) {
