@@ -97,6 +97,7 @@ static struct {
     uint8_t prevKey, state, refresh, dupeNext;
     bool running, resetRx, space;
     uint8_t ones;
+    int8_t twist;                    /* twist -4..+8 */
     int16_t rssi;
     uint16_t pendingLen, holdMs, rx, digi, dupes, drops;
     uint8_t mode;
@@ -308,7 +309,17 @@ static void slice(sl_t *m,int32_t a,int32_t b){
 
 static void setTone(void){
     g.A->bk_write(REG_71,(uint16_t)(g.space?F_SPACE:F_MARK));
-    g.A->bk_write(REG_70,(uint16_t)(0x8000u|(TONE_LEVEL<<8)));
+    /* space gain = lvl * (8 + twist) / 8, clamped to 127; mark gain = lvl */
+    uint8_t lvl = TONE_LEVEL;
+    uint8_t v = lvl;
+    if(g.space){
+        int32_t tw = (int32_t)g.twist;
+        int32_t sp = (int32_t)lvl * (8 + tw) / 8;
+        if(sp < 10) sp = 10;
+        if(sp > 127) sp = 127;
+        v = (uint8_t)sp;
+    }
+    g.A->bk_write(REG_70,(uint16_t)(0x8000u|(v<<8)));
 }
 static void sendBit(uint8_t b){
     while((int32_t)(clkCyc()-g.next)<0){}
@@ -402,6 +413,7 @@ static void house(void){
         A->backlight_on();
         if(key==APP_KEY_EXIT) g.running=false;
         else if(key==APP_KEY_1){ g.mode^=1u; g.refresh=REFRESH_SLOTS; }
+        else if(key==APP_KEY_F) { g.twist++; if(g.twist>8) g.twist=-4; g.refresh=REFRESH_SLOTS; }
     }
     g.prevKey=key;
     if(!g.running) return;

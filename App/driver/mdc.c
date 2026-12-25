@@ -31,7 +31,12 @@
 #define MDC1200_SYNC_LEN       5u
 #define MDC1200_PACKET_CAP     42u
 #define MDC1200_FSK_TX_GAIN    96u
+#if !defined(MDC_TX_BIT_TICKS)
 #define MDC_TX_BIT_TICKS       39870u
+#endif
+
+_Static_assert(MDC1200_PACKET_CAP >= 24, "MDC1200 packet buffer too small");
+
 static const uint8_t MDC1200_Sync[MDC1200_SYNC_LEN] =
     { 0x07u, 0x09u, 0x2Au, 0x44u, 0x6Fu };
 
@@ -183,40 +188,41 @@ void MDC1200_SendPostID(uint8_t preamble_cycles)
 
     /*
      * Match Gen8.5 timing exactly: SysTick is clocked at 48 MHz and the
-     * calibrated symbol period is 39,870 ticks. IRQs are masked for this
-     * short signalling burst to avoid scheduler/ISR timing jitter.
+     * calibrated symbol period is 39,870 ticks. IRQs are masked only during
+     * the preamble (sync-critical); the FEC-encoded payload tolerates some
+     * ISR jitter.
      */
-    {
-        const uint32_t bit_ticks_q8 = MDC_TX_BIT_TICKS << 8;
-        const uint32_t reload       = SysTick->LOAD + 1u;
-        const uint16_t reg71_1200   = MDC1200_ScaleFrequency(1200u);
-        const uint16_t reg71_1800   = MDC1200_ScaleFrequency(1800u);
-        const uint32_t primask      = __get_PRIMASK();
-        uint32_t acc_q8 = 0u;
-        uint32_t last;
-        uint8_t cur_bit = 0u;
-        unsigned int byte_index;
-
-        __disable_irq();
-        last = SysTick->VAL;
+    const uint32_t bit_ticks_q8 = MDC_TX_BIT_TICKS << 8;
+    const uint32_t reload       = SysTick->LOAD + 1u;
+    const uint16_t reg71_1200   = MDC1200_ScaleFrequency(1200u);
+    const uint16_t reg71_1800   = MDC1200_ScaleFrequency(1800u);
+    uint32_t acc_q8 = 0u;
+    uint32_t last;
+    uint8_t cur_bit = 0u;
 
 #define MDC_TX_SEND_SYMBOL(symbol_value) do { \
-            const uint8_t bit = (uint8_t)(symbol_value); \
-            if (bit != cur_bit) { \
-                BK4819_WriteRegister(BK4819_REG_71, bit ? reg71_1200 : reg71_1800); \
-                cur_bit = bit; \
+        const uint8_t bit = (uint8_t)(symbol_value); \
+        if (bit != cur_bit) { \
+            BK4819_WriteRegister(BK4819_REG_71, bit ? reg71_1200 : reg71_1800); \
+            cur_bit = bit; \
+        } \
+        for (;;) { \
+            const uint32_t now = SysTick->VAL; \
+            const uint32_t delta = (last >= now) ? (last - now) : (last + reload - now); \
+            last = now; \
+            acc_q8 += delta << 8; \
+            if (acc_q8 >= bit_ticks_q8) { \
+                acc_q8 -= bit_ticks_q8; \
+                break; \
             } \
-            for (;;) { \
-                const uint32_t now = SysTick->VAL; \
-                const uint32_t delta = (last >= now) ? (last - now) : (last + reload - now); \
-                last = now; \
-                acc_q8 += delta << 8; \
-                if (acc_q8 >= bit_ticks_q8) { \
-                    acc_q8 -= bit_ticks_q8; \
-                    break; \
-                } \
-            } \
-        } while (0)
+        } \
+    } while (0)
+
+    /* Send preamble with IRQs masked for sync precision. */
+    {
+        const uint32_t primask = __get_PRIMASK();
+        __disable_irq();
+        last = SysTick->VAL;
 
         /*
          * Gen8.5 preamble: 33 space symbols (1800 Hz), then 20 mark
@@ -229,17 +235,18 @@ void MDC1200_SendPostID(uint8_t preamble_cycles)
                 MDC_TX_SEND_SYMBOL(1u);
         }
 
-        /* Encoded sync and payload, MSB-first, exactly as Gen8.5. */
-        for (byte_index = 0u; byte_index < mdc_size; ++byte_index) {
-            for (int bit_index = 7; bit_index >= 0; --bit_index)
-                MDC_TX_SEND_SYMBOL((packet[byte_index] >> bit_index) & 1u);
-        }
-
-#undef MDC_TX_SEND_SYMBOL
-
         if (primask == 0u)
             __enable_irq();
     }
+
+    /* Send encoded sync + payload with IRQs enabled (FEC tolerates jitter). */
+    last = SysTick->VAL;
+    for (unsigned int byte_index = 0u; byte_index < mdc_size; ++byte_index) {
+        for (int bit_index = 7; bit_index >= 0; --bit_index)
+            MDC_TX_SEND_SYMBOL((packet[byte_index] >> bit_index) & 1u);
+    }
+
+#undef MDC_TX_SEND_SYMBOL
 
     /* Stop Tone-1 and restore the transmit path exactly as Gen8.5 does. */
     BK4819_EnterTxMute();

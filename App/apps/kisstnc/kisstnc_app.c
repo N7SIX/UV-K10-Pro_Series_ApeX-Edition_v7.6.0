@@ -176,6 +176,7 @@ static struct {
     uint8_t  prevKey, spk, rxn, txFlags, persist;
     uint8_t  slot;                     /* housekeeping slots since the last redraw */
     uint8_t  space, ones;              /* modulator: tone, 1 run (bit stuffing)   */
+    int8_t   twist;                    /* twist -4..+8, saved with level         */
     bool     quit, host, txReady, kIn, kEsc, redraw, sending, rxOnly;
     uint16_t kLen, nRx, nTx, nLost;
     uint16_t nTo, nOv, nRe;            /* USB link events (serial_ctl)            */
@@ -293,7 +294,32 @@ static void kissByte(uint8_t b){
     if(b==FEND){
         if(g.kIn && g.kLen>1u){
             uint8_t cmd=(uint8_t)(g.tx[0]&0x0Fu), v=g.tx[1];
-            if(cmd==K_DATA){ if(g.kLen>=16u){ g.txReady=true; g.redraw=true; } }
+            if(cmd==K_DATA){
+                if(g.kLen>=FRAME_MIN){
+                    /* Validate FCS of the received frame before accepting for TX */
+                    uint8_t *f=g.tx+1;  /* after KISS command byte */
+                    uint16_t n=(uint16_t)(g.kLen-1u);
+                    uint16_t c=0xFFFFu;
+                    for(uint16_t i=0;i<n;i++) c=crcByte(c,f[i]);
+                    c=(uint16_t)~c;
+                    uint8_t fcs0=f[n-2u];
+                    uint8_t fcs1=f[n-1u];
+                    if(fcs0==(uint8_t)c && fcs1==(uint8_t)(c>>8)){
+                        /* Validate source address (bytes 7-12): alnum + space, <=6 chars + SSID */
+                        bool src_ok=true;
+                        for(uint8_t i=0;i<6u;i++){
+                            char ch=(char)(f[7+i]>>1);
+                            if(!((ch>='A'&&ch<='Z')||(ch>='0'&&ch<='9')||ch==' ')){
+                                src_ok=false; break;
+                            }
+                        }
+                        uint8_t ssid=(uint8_t)((f[13]>>1)&15u);
+                        if(src_ok){
+                            g.txReady=true; g.redraw=true;
+                        }
+                    }
+                }
+            }
             else if(cmd==K_TXDELAY){ uint32_t f=v+(v>>1u); g.txFlags=(uint8_t)(f<8u?8u:f>255u?255u:f); }
             else if(cmd==K_P) g.persist=v;
         }
@@ -329,7 +355,17 @@ static uint16_t crcByte(uint16_t c,uint8_t v){
 static void setTone(void){
     const app_api_t *A=g.A;
     A->bk_write(REG_71,(uint16_t)(g.space?F_SPACE:F_MARK));
-    A->bk_write(REG_70,(uint16_t)(0x8000u|(LVL_DEF<<8)));
+    /* space gain = lvl * (8 + twist) / 8, clamped to 127; mark gain = lvl */
+    uint8_t lvl = LVL_DEF;
+    uint8_t v = lvl;
+    if(g.space){
+        int32_t tw = (int32_t)g.twist;
+        int32_t sp = (int32_t)lvl * (8 + tw) / 8;
+        if(sp < 10) sp = 10;
+        if(sp > 127) sp = 127;
+        v = (uint8_t)sp;
+    }
+    A->bk_write(REG_70,(uint16_t)(0x8000u|(v<<8)));
 }
 static void sendBit(uint8_t b){
     waitCyc(g.next);
@@ -372,7 +408,6 @@ static void transmit(void){
     A->tx_tone(1200);
     g.space=0;
     setTone();
-    IRQ_OFF();
     clkStart();
     g.next=CYC_PER_BIT;
     for(uint8_t i=0;i<g.txFlags;i++) sendByte(0x7E,false);
@@ -380,7 +415,6 @@ static void transmit(void){
     for(uint16_t i=0;i<n+2u;i++) sendByte(f[i],true);
     for(uint8_t i=0;i<TAIL_FLAGS;i++) sendByte(0x7E,false);
     waitCyc(g.next);
-    IRQ_ON();
     A->tx_mute(true);
     A->tx_end();
     A->set_af(APP_AF_FM);                     /* back to listening */
@@ -412,7 +446,8 @@ static void accept(const sl_t *m){
 }
 
 /* HDLC: one bit after NRZI. A TNC passes every AX.25 frame with a good FCS
- * whose address field ends (no APRS-only UI check). */
+ * whose address field ends (no APRS-only UI check). Validates both destination
+ * and source address characters. */
 __attribute__((noinline))
 static void hdlcBit(sl_t *m,uint8_t b){
     if(m->bits<255u) m->bits++;
@@ -442,7 +477,13 @@ static void hdlcBit(sl_t *m,uint8_t b){
     if(++m->nb==8u){
         if(m->n<FRAME_MAX){
             m->crc=crcByte(m->crc,m->byte);
-            if(m->n<6u && ((m->byte&1u) || !callChar((uint8_t)(m->byte>>1)))) m->hdr=0;
+            /* Validate both dest (bytes 0-5) and source (bytes 7-12) address chars */
+            if(m->n<13u){
+                uint8_t addr_idx = (m->n < 6u) ? m->n : m->n - 7u;
+                uint8_t in_dest = (m->n < 6u) ? 1u : 0u;
+                uint8_t in_src = (m->n >= 7u && m->n < 13u) ? 1u : 0u;
+                if((in_dest || in_src) && ((m->byte&1u) || !callChar((uint8_t)(m->byte>>1)))) m->hdr=0;
+            }
             m->buf[m->n++]=m->byte;
         } else m->inframe=0;
         m->byte=m->nb=0;
@@ -565,10 +606,15 @@ static void house(bool bz){
         g.redraw=true;
         A->backlight_on();
         if(key==APP_KEY_EXIT) g.quit=true;
-        else if(key==APP_KEY_1){ g.spk^=1u; A->audio_path(g.spk); }
+        else if(key==APP_KEY_1){
+            if(g.spk==2){ g.twist++; if(g.twist>8) g.twist=8; }
+            else { g.spk^=1u; A->audio_path(g.spk); }
+        }
         else if(key==APP_KEY_2) sendTest();
         else if(key==APP_KEY_3) g.rxOnly=!g.rxOnly;
-        A->cfg_save(&g.spk,1);   /* staged after each key: kept across a switch-off */
+        else if(key==APP_KEY_F) { g.spk=2; g.redraw=true; }  /* F-arm for twist adjust */
+        uint8_t cfg[2] = {g.spk, (uint8_t)g.twist};
+        A->cfg_save(cfg,sizeof cfg);   /* staged after each key: kept across a switch-off */
     }
     g.prevKey=key;
     if(g.quit) return;
@@ -646,8 +692,10 @@ void app_main(const app_api_t *api){
     const uint32_t savedRcc=RCC_APBENR1, savedDhr=DAC_DHR12R1;
     biasOn(savedModer,savedRcc);
     api->backlight_on();
-    api->cfg_load(&g.spk,1);
-    g.spk=(uint8_t)(g.spk==1u);
+    uint8_t cfg[2];
+    api->cfg_load(cfg,sizeof cfg);
+    g.spk=(uint8_t)(cfg[0]==1u);
+    g.twist=(int8_t)cfg[1];
     api->audio_path(g.spk);
     api->set_af(APP_AF_FM);
     api->delay_ms(50);
