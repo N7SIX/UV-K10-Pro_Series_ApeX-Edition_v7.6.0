@@ -242,8 +242,12 @@ void MDC1200_SendPostID(uint8_t preamble_cycles)
             __enable_irq();
     }
 
-    /* Send encoded sync + payload with IRQs enabled (FEC tolerates jitter). */
+    /* Send encoded sync + payload with IRQs enabled (FEC tolerates jitter).
+     * Reset the bit-clock accumulator: the preamble loop left a fractional
+     * remainder in acc_q8 that would otherwise steal time from the first
+     * symbol of the sync word. */
     last = SysTick->VAL;
+    acc_q8 = 0u;
     for (unsigned int byte_index = 0u; byte_index < mdc_size; ++byte_index) {
         for (int bit_index = 7; bit_index >= 0; --bit_index)
             MDC_TX_SEND_SYMBOL((packet[byte_index] >> bit_index) & 1u);
