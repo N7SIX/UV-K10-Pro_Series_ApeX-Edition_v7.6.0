@@ -37,6 +37,7 @@
 #include "../settings.h"
 #ifdef ENABLE_K10
 #include "../app/k10_clock.h"
+#include "../app/aprs.h"
 #endif
 
 #ifdef ENABLE_FEAT_F4HWN
@@ -139,6 +140,48 @@ const char gSubMenu_K10_APOS[][5] FW_ASSET =   /* APRS TX position, as stock */
 #endif
 
 const char* gSubMenu_NA = "N/A";
+
+#ifdef ENABLE_K10_APRS
+const char gSubMenu_APRS_PATH[][7] FW_ASSET =
+{
+    "DIRECT",
+    "WIDE1-1",
+    "WIDE2-1",
+    "ARISS"
+};
+
+const char gSubMenu_APRS_SYM[][3] FW_ASSET =
+{
+    "/[",   /* digipeater */
+    "/>",   /* house */
+    "/o",   /* bicycle */
+    "/-",   /* car */
+    "\\",   /* car truck */
+    "/u",   /* motorcycle */
+    "/}",   /* van */
+    "/d",   /* car delivery */
+    "/p",   /* pedestrian */
+    "/H",   /* hurricane */
+    "/S",   /* spaceship */
+    "/l",   /* weather */
+    "/T",   /* thunderstorm */
+    "/R",   /* rain */
+    "/I",   /* ice */
+    "/M",   /* metro station */
+    "/V",   /* vehicle emv */
+    "/r",   /* rv camper */
+};
+
+const char gSubMenu_APRS_IV[][4] FW_ASSET =
+{
+    "OFF",
+    "1",
+    "5",
+    "15",
+    "30",
+    "60"
+};
+#endif /* ENABLE_K10_APRS */
 
 const char gSubMenu_RXMode[][16] FW_ASSET =
 {
@@ -581,7 +624,7 @@ static const uint8_t CatAudio[]   = {
 static const uint8_t CatRadio[]   = { MENU_SQL, MENU_STE, MENU_RP_STE, MENU_ROGER, MENU_VOX, MENU_TDR };
 static const uint8_t CatDtmf[]    = { MENU_UPCODE, MENU_DWCODE, MENU_D_ST, MENU_D_PRE, MENU_D_LIVE_DEC };
 #ifdef ENABLE_K10
-static const uint8_t CatK10[]     = { MENU_K10_GPS, MENU_K10_APOS, MENU_K10_BLE, MENU_K10_CLOCK, MENU_K10_TZ };
+static const uint8_t CatK10[]     = { MENU_K10_GPS, MENU_K10_APOS, MENU_K10_BLE, MENU_K10_CLOCK, MENU_K10_TZ, MENU_APRS_CALL, MENU_APRS_SSID, MENU_APRS_PATH, MENU_APRS_SYM, MENU_APRS_IV, MENU_APRS_LVL, MENU_APRS_TW };
 static const uint8_t CatService[] = { MENU_F_LOCK, MENU_BATCAL, MENU_RESET };
 #else
 static const uint8_t CatService[] = { MENU_F_LOCK, MENU_350EN, MENU_BATCAL, MENU_BATTYP, MENU_SET_NAV, MENU_RESET };
@@ -1258,6 +1301,17 @@ void UI_DisplayMenu(void)
             MENU_SET_CHOICES(gSubMenu_K10_APOS);
             goto copy_menu_choice;
 #endif
+#ifdef ENABLE_K10_APRS
+        case MENU_APRS_PATH:
+            MENU_SET_CHOICES(gSubMenu_APRS_PATH);
+            goto copy_menu_choice;
+        case MENU_APRS_SYM:
+            MENU_SET_CHOICES(gSubMenu_APRS_SYM);
+            goto copy_menu_choice;
+        case MENU_APRS_IV:
+            MENU_SET_CHOICES(gSubMenu_APRS_IV);
+            goto copy_menu_choice;
+#endif
 
 #if defined(ENABLE_FEAT_F4HWN) && defined(ENABLE_FEAT_F4HWN_LOGO_SAV)
         case MENU_SET_SAV:
@@ -1509,6 +1563,25 @@ void UI_DisplayMenu(void)
                     String[4] = '\0';
                 }
             }
+            break;
+#endif
+
+#ifdef ENABLE_K10_APRS
+        case MENU_APRS_CALL:
+            {
+                char call[7];
+                APRS_CallGet(call);
+                sprintf(String, "%s", call[0] ? call : "N0CALL");
+            }
+            break;
+        case MENU_APRS_SSID:
+            sprintf(String, "%u", (unsigned int)gSubMenuSelection);
+            break;
+        case MENU_APRS_LVL:
+            sprintf(String, "%u", (unsigned int)gSubMenuSelection);
+            break;
+        case MENU_APRS_TW:
+            sprintf(String, "%+d dB", (int8_t)gSubMenuSelection);
             break;
 #endif
 

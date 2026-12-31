@@ -77,6 +77,7 @@ enable_feature(ENABLE_K10
     app/k10_clock.c
     app/k10_proto.c
     app/k10_audio.c
+    app/aprs.c
     app/k10_aprs.c
     app/k10_aprs_rx.c
 )
@@ -85,6 +86,7 @@ enable_feature(ENABLE_K10_BLE_DEBUG)   # BLE test lines (R/E/G/Q), throughput te
 enable_feature(ENABLE_K10_TX)   # K10 TX path checked against stock 0x8006a98:
                                 # GPIO0 RX off, GPIO3/4 band path, GPIO1 PA on,
                                 # PA6 + GPIO2 audio off; same as K5/K1
+enable_feature(ENABLE_K10_APRS) # resident APRS menu + config (core, standalone)
 if(ENABLE_K10)
     if(ENABLE_SWD)
         message(FATAL_ERROR "ENABLE_K10: PA13/PA14 are backlight and keypad column, ENABLE_SWD must be OFF.")

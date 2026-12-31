@@ -143,6 +143,15 @@ enum
     MENU_K10_BLE,
     MENU_K10_CLOCK,
     MENU_K10_TZ,
+    MENU_APRS_CALL,
+    MENU_APRS_SSID,
+    MENU_APRS_PATH,
+    MENU_APRS_SYM,
+    MENU_APRS_SYM0,
+    MENU_APRS_SYM1,
+    MENU_APRS_IV,
+    MENU_APRS_LVL,
+    MENU_APRS_TW,
 #endif
     #ifdef ENABLE_FEAT_F4HWN_SCAN_FASTER
         MENU_SET_SCN,
@@ -232,6 +241,11 @@ extern const char            gSubMenu_W_N[2][7];
 extern const char            gSubMenu_OFF_ON[2][4];
 #ifdef ENABLE_K10
 extern const char            gSubMenu_K10_APOS[3][5];
+#endif
+#ifdef ENABLE_K10_APRS
+extern const char            gSubMenu_APRS_PATH[4][7];
+extern const char            gSubMenu_APRS_SYM[18][3];
+extern const char            gSubMenu_APRS_IV[7][4];
 #endif
 extern const char*                  gSubMenu_NA;
 extern const char* const            gSubMenu_TOT[11];

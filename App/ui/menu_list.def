@@ -137,6 +137,13 @@
     MENU_ITEM("BLE",         MENU_K10_BLE       )
     MENU_ITEM("Clock",       MENU_K10_CLOCK     )
     MENU_ITEM("TimeZn",      MENU_K10_TZ        )
+    MENU_ITEM("APCall",     MENU_APRS_CALL     ) // APRS callsign
+    MENU_ITEM("APSSID",     MENU_APRS_SSID     ) // APRS SSID
+    MENU_ITEM("APPath",     MENU_APRS_PATH     ) // APRS digipeat path
+    MENU_ITEM("APSym",      MENU_APRS_SYM      ) // APRS symbol
+    MENU_ITEM("APIntv",     MENU_APRS_IV       ) // APRS beacon interval
+    MENU_ITEM("APTone",     MENU_APRS_LVL      ) // APRS tone level
+    MENU_ITEM("Twist",      MENU_APRS_TW       ) // APRS tone twist
 #endif
 #ifdef ENABLE_FEAT_F4HWN_SLEEP
     MENU_ITEM("SetOff",       MENU_SET_OFF      )

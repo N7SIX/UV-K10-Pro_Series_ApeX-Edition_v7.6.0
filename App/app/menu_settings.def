@@ -65,6 +65,17 @@ MENU_SETTING(MENU_K10_GPS, gSetting_k10_gps, 0, ARRAY_SIZE(gSubMenu_OFF_ON) - 1)
 MENU_SETTING(MENU_K10_BLE, gSetting_k10_ble, 0, ARRAY_SIZE(gSubMenu_OFF_ON) - 1)
 MENU_SETTING(MENU_K10_APOS, gSetting_k10_aprs_pos, 0, 2)
 MENU_SETTING(MENU_K10_TZ, gK10TzIdx, 0, 52)
+#if defined(ENABLE_K10)
+/* APRS configuration: beacon interval, tone level, callsign, SSID, path, symbol */
+/* (twist is signed int8_t and handled outside the byte-setting table.) */
+MENU_SETTING(MENU_APRS_IV,  gCfg.iv,                0, 5)            /* beacon interval 0=off,1,5,15,30,60 min */
+MENU_SETTING(MENU_APRS_LVL, gCfg.lvl,              10, 127)        /* tone level 10-127 default 66 */
+/* MENU_APRS_CALL handled independently in ui/menu.c via APRS_CallGet() */
+MENU_SETTING(MENU_APRS_SSID, gCfg.ssid,           0, 15)          /* SSID 0-15 */
+MENU_SETTING(MENU_APRS_PATH, gCfg.path,            0, 3)           /* digipeat path index */
+MENU_SETTING(MENU_APRS_SYM0, gCfg.sym[0],         0, 15)          /* symbol table byte 0 */
+MENU_SETTING(MENU_APRS_SYM1, gCfg.sym[1],         0, 15)          /* symbol code byte 1 */
+#endif
 #endif
 #endif
 #if defined(ENABLE_FEAT_F4HWN) && defined(ENABLE_FEAT_F4HWN_LOGO_SAV)

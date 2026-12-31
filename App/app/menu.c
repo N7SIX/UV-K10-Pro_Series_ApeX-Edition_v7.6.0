@@ -36,6 +36,7 @@ bool gMdcEditActive = false;
 static const uint8_t gMdcPreambleMap[8] = {0u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
 #endif
 #ifdef ENABLE_K10
+#include "app/aprs.h"
 #include "app/k10_clock.h"
 #endif
 #include "app/scanner.h"
@@ -336,6 +337,14 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
 #ifdef ENABLE_K10
         case MENU_MDC_PRE:
             *pMax = 7;
+            break;
+        case MENU_APRS_TW:
+            *pMin = -4;
+            *pMax = 8;
+            break;
+
+        case MENU_APRS_SYM:
+            *pMax = 17;
             break;
 #endif
 
@@ -902,6 +911,17 @@ void MENU_AcceptSetting(void)
             gMdcEditActive = false;
             break;
         }
+
+        case MENU_APRS_TW:
+            gCfg.tw = (int8_t)gSubMenuSelection;
+            gRequestSaveSettings = true;
+            break;
+
+        case MENU_APRS_SYM:
+            gCfg.sym[0] = (uint8_t)gSubMenu_APRS_SYM[gSubMenuSelection][0];
+            gCfg.sym[1] = (uint8_t)gSubMenu_APRS_SYM[gSubMenuSelection][1];
+            gRequestSaveSettings = true;
+            break;
 #endif
 
         case MENU_AM:
@@ -1355,6 +1375,10 @@ void MENU_ShowCurrentSetting(void)
                     break;
                 }
             }
+            break;
+
+        case MENU_APRS_TW:
+            gSubMenuSelection = gCfg.tw;
             break;
 #endif
 

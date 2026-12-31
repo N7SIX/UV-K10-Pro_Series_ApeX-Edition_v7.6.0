@@ -57,6 +57,7 @@ int16_t gK10VfoRssi[2] = { -200, -200 };
 #include "driver/k10_ble.h"
 #include "app/k10_audio.h"
 #include "app/k10_aprs.h"
+#include "app/aprs.h"
 #endif
 #ifdef ENABLE_FEAT_F4HWN_SLEEP
     // #include "bsp/dp32g030/pwmplus.h"
@@ -2205,6 +2206,7 @@ void APP_TimeSlice500ms(void)
 #ifdef ENABLE_K10
     K10_Clock_Tick500ms();
     K10_PROTO_Tick500ms();
+    APRS_Service500ms();
 #endif
 #ifdef ENABLE_FEAT_F4HWN_ACTION_PICKER
     if (gActionPickerKey != 0 && gActionPickerTimeout_500ms > 0 &&
