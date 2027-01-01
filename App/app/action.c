@@ -37,6 +37,7 @@
 #endif
 #ifdef ENABLE_K10
 #include "app/k10_gps.h"
+#include "app/aprs.h"
 #include "app/k10_aprs.h"
 #include "driver/keyboard.h"
 #endif
@@ -601,12 +602,12 @@ void ACTION_Spectrum(void)
 #endif
 
 #ifdef ENABLE_K10
-/* stock "APRS POS": APRS TX (shortcut aprs) sends one frame and returns */
+/* stock "APRS POS": sends one APRS frame now, built from the menu settings
+ * (APCall, APPos for FIX, APPath...), the same as a beacon interval tick */
 void ACTION_Aprs(void)
 {
-    K10_APRS_SetOneshot(true);
-    ACTION_LaunchApp(APP_SHORTCUT_APRS);
-    K10_APRS_SetOneshot(false);         /* not installed, or it did not ask */
+    if (!APRS_SendManual())
+        gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
 }
 
 /* A frame received on the main screen: the APRS Log app shows it as a popup

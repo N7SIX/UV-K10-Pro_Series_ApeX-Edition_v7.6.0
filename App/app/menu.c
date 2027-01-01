@@ -343,10 +343,6 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
             *pMin = 0;
             *pMax = 0;  /* a text edit: the latitude, then the longitude */
             break;
-        case MENU_APRS_TX:
-            *pMin = 0;
-            *pMax = 0;  /* manual TX: any value triggers one frame */
-            break;
         case MENU_APRS_CMT:
             *pMin = 0;
             *pMax = APRS_COMMENT_MAX;  /* comment length */
@@ -950,12 +946,6 @@ void MENU_AcceptSetting(void)
                 gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
             return;
 
-        case MENU_APRS_TX:
-            /* manual TX: send one frame now */
-            if (!APRS_SendManual())
-                gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
-            return;
-
         case MENU_APRS_CALL:
         case MENU_APRS_CMT:
         {
@@ -1439,10 +1429,6 @@ void MENU_ShowCurrentSetting(void)
             break;
 
         case MENU_APRS_POS:
-            gSubMenuSelection = 0;
-            break;
-
-        case MENU_APRS_TX:
             gSubMenuSelection = 0;
             break;
 

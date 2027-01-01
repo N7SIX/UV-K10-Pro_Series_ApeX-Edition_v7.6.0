@@ -28,8 +28,6 @@ bool     K10_APRS_ViewPending(void);
 void     K10_APRS_ViewStart(bool popup);
 void     K10_APRS_ViewDone(void);
 
-/* side-key action "APRS": the next APRS TX launch sends one frame and returns */
-void     K10_APRS_SetOneshot(bool on);
 /* overlay API k10_aprs (APP_K10_APRS_*) */
 int      K10_APRS_AppService(uint8_t op, void *p, uint16_t n);
 #endif

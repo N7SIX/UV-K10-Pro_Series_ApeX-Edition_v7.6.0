@@ -39,7 +39,6 @@ _Static_assert(sizeof(log_rec_t) == LOG_SLOT, "log record must fill a 256 B slot
 static log_rec_t gRec;      /* the one record buffer: log, last stations, screens */
 static uint32_t gLogSeq;    /* seq of the newest record */
 static uint16_t gLogCount;
-static bool     gOneshot;
 static uint8_t  gView;      /* 1 a frame to pop up, 2 the viewer runs as a popup */
 static uint16_t gViewAge;   /* 10 ms ticks a pending popup still waits for an idle radio */
 
@@ -349,8 +348,6 @@ void K10_APRS_Service10ms(void)
 }
 
 /* ------------------------------------------------------ the app's services */
-void K10_APRS_SetOneshot(bool on) { gOneshot = on; }
-
 int K10_APRS_AppService(uint8_t op, void *p, uint16_t n)
 {
     switch (op) {
@@ -369,11 +366,8 @@ int K10_APRS_AppService(uint8_t op, void *p, uint16_t n)
     case APP_K10_APRS_LOG_TX:               /* a frame the app sent, without FCS */
         K10_APRS_Log('T', (const uint8_t *)p, n);
         return 1;
-    case APP_K10_APRS_ONESHOT: {
-        const bool o = gOneshot;
-        gOneshot = false;
-        return o;
-    }
+    case APP_K10_APRS_ONESHOT:              /* the side key now sends from the firmware: never */
+        return 0;
     case APP_K10_APRS_LOG_COUNT:
         return gLogCount;
     case APP_K10_APRS_LOG_GET: {            /* n = index, 0 = newest */

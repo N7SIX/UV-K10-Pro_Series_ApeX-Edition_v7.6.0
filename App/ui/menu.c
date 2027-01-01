@@ -615,7 +615,7 @@ static const uint8_t CatAudio[]   = {
 static const uint8_t CatRadio[]   = { MENU_SQL, MENU_STE, MENU_RP_STE, MENU_ROGER, MENU_VOX, MENU_TDR };
 static const uint8_t CatDtmf[]    = { MENU_UPCODE, MENU_DWCODE, MENU_D_ST, MENU_D_PRE, MENU_D_LIVE_DEC };
 #ifdef ENABLE_K10
-static const uint8_t CatK10[]     = { MENU_K10_GPS, MENU_K10_APOS, MENU_K10_BLE, MENU_K10_CLOCK, MENU_K10_TZ, MENU_APRS_CALL, MENU_APRS_POS, MENU_APRS_CMT, MENU_APRS_TX, MENU_APRS_SSID, MENU_APRS_PATH, MENU_APRS_SYM, MENU_APRS_IV, MENU_APRS_LVL, MENU_APRS_TW };
+static const uint8_t CatK10[]     = { MENU_K10_GPS, MENU_K10_APOS, MENU_K10_BLE, MENU_K10_CLOCK, MENU_K10_TZ, MENU_APRS_CALL, MENU_APRS_POS, MENU_APRS_CMT, MENU_APRS_SSID, MENU_APRS_PATH, MENU_APRS_SYM, MENU_APRS_IV, MENU_APRS_LVL, MENU_APRS_TW };
 static const uint8_t CatService[] = { MENU_F_LOCK, MENU_BATCAL, MENU_RESET };
 #else
 static const uint8_t CatService[] = { MENU_F_LOCK, MENU_350EN, MENU_BATCAL, MENU_BATTYP, MENU_SET_NAV, MENU_RESET };
@@ -1598,9 +1598,6 @@ void UI_DisplayMenu(void)
                 String[7] = '\n';
                 APRS_PositionText(true, String + 8);
             }
-            break;
-        case MENU_APRS_TX:
-            sprintf(String, "SEND");
             break;
         case MENU_APRS_SSID:
             sprintf(String, "%u", (unsigned int)gSubMenuSelection);

@@ -66,7 +66,7 @@ void     APRS_Init(void);                /* loads the settings from flash */
 void     APRS_Service500ms(void);        /* beacon interval timer */
 void     APRS_SaveConfig(void);          /* persist gCfg */
 
-/* Send one frame now (menu APTx). False when it cannot go out: no callsign
+/* Send one frame now (side key APRS). False when it cannot go out: no callsign
  * or position, TX not allowed, or the channel busy. */
 bool     APRS_SendManual(void);
 
