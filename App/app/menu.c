@@ -34,6 +34,7 @@ char gMdcEdit[5] = "0000";
 uint8_t gMdcEditIndex = 0;
 bool gMdcEditActive = false;
 static const uint8_t gMdcPreambleMap[8] = {0u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+static char gMenuPosLat[9];         /* APPos: the typed latitude, while the longitude is typed */
 #include "app/aprs.h"
 #include "app/k10_clock.h"
 #include "app/k10_gps.h"
@@ -340,7 +341,7 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
             break;
         case MENU_APRS_POS:
             *pMin = 0;
-            *pMax = 0;  /* single action: capture current GNSS fix as FIX position */
+            *pMax = 0;  /* a text edit: the latitude, then the longitude */
             break;
         case MENU_APRS_TX:
             *pMin = 0;
@@ -944,8 +945,8 @@ void MENU_AcceptSetting(void)
         }
 
         case MENU_APRS_POS:
-            /* capture the current GNSS fix as the stored FIX position */
-            if (!APRS_PositionCapture())
+            /* the typed latitude (kept in gMenuPosLat) and longitude (in `edit`) */
+            if (!APRS_PositionSet(gMenuPosLat, edit))
                 gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
             return;
 
@@ -1599,10 +1600,20 @@ static const char* const char_map[10] = {
     "wxyz9"                         // KEY_9
 };
 
-static bool MENU_IsTextItem(uint8_t id)
-{   // edited as text in `edit`: the channel name and, on the K10, the APRS callsign and comment
+static bool MENU_IsPositionItem(uint8_t id)
+{   // the APRS FIX position: digits and a hemisphere letter, latitude then longitude
 #ifdef ENABLE_K10
-    if (id == MENU_APRS_CALL || id == MENU_APRS_CMT)
+    return id == MENU_APRS_POS;
+#else
+    (void)id;
+    return false;
+#endif
+}
+
+static bool MENU_IsTextItem(uint8_t id)
+{   // edited as text in `edit`: the channel name and, on the K10, the APRS callsign, comment and position
+#ifdef ENABLE_K10
+    if (id == MENU_APRS_CALL || id == MENU_APRS_CMT || MENU_IsPositionItem(id))
         return true;
 #endif
     return id == MENU_MEM_NAME;
@@ -1621,8 +1632,11 @@ static bool MENU_IsEditingName() {
 static uint8_t MENU_EditLen(void)
 {
 #ifdef ENABLE_K10
-    if (UI_MENU_GetCurrentMenuId() == MENU_APRS_CALL)
+    const uint8_t id = UI_MENU_GetCurrentMenuId();
+    if (id == MENU_APRS_CALL)
         return CALL_MAX;
+    if (id == MENU_APRS_POS)
+        return gMenuPosLon ? 8 : 7;   // DDDMMhhE / DDMMhhN
 #endif
     return 10;
 }
@@ -1638,6 +1652,8 @@ static void MENU_EditStart(void)
 #ifdef ENABLE_K10
     else if (id == MENU_APRS_CALL)
         APRS_CallGet(edit);
+    else if (MENU_IsPositionItem(id))
+        APRS_PositionText(gMenuPosLon, edit);
     else
         APRS_CommentGet(edit, len + 1);
 #endif
@@ -1656,6 +1672,50 @@ static void MENU_EditStart(void)
     // make a copy so we can test for change when exiting the menu item
     memcpy(edit_original, edit, sizeof(edit_original));
 }
+
+#ifdef ENABLE_K10
+// MENU on the end of a coordinate: the latitude moves on to the longitude.
+// True when the longitude is done too and the edit ends.
+static bool MENU_PositionNext(void)
+{
+    if (!APRS_PositionValid(gMenuPosLon, edit))
+    {
+        gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
+        edit_index = 0;
+        edit_last_key = 255;
+        gRequestDisplayScreen = DISPLAY_MENU;
+        return false;
+    }
+    if (gMenuPosLon)
+        return true;
+
+    memcpy(gMenuPosLat, edit, 8);
+    gMenuPosLon = true;
+    MENU_EditStart();
+    gRequestDisplayScreen = DISPLAY_MENU;
+    return false;
+}
+
+// EXIT on the first longitude character: back to the last latitude character
+static void MENU_PositionBack(void)
+{
+    gMenuPosLon = false;
+    MENU_EditStart();
+    memcpy(edit, gMenuPosLat, 8);
+    edit_index = MENU_EditLen() - 1;
+    gRequestDisplayScreen = DISPLAY_MENU;
+}
+
+// F: the current GNSS fix in place of the coordinate being typed
+static void MENU_PositionFromFix(void)
+{
+    if (APRS_PositionFix(gMenuPosLon, edit))
+        edit_index = 0;
+    else
+        gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
+    gRequestDisplayScreen = DISPLAY_MENU;
+}
+#endif
 
 static void MENU_Key_0_to_9(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 {
@@ -1707,6 +1767,14 @@ static void MENU_Key_0_to_9(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
             return;
 
         uint8_t key_idx = Key - KEY_0;
+
+        if (MENU_IsPositionItem(UI_MENU_GetCurrentMenuId()))
+        {   // coordinate: a digit goes in and the cursor moves on; the last character is the hemisphere
+            if (!bKeyHeld && edit_index < MENU_EditLen() - 1)
+                edit[edit_index++] = (char)('0' + key_idx);
+            gRequestDisplayScreen = DISPLAY_MENU;
+            return;
+        }
 
         if (bKeyHeld)
         {
@@ -1970,7 +2038,16 @@ static void MENU_Key_EXIT(bool bKeyPressed, bool bKeyHeld)
                 return; // release after a long press, keep editing
 
             if (edit_index == 0)
+            {
+#ifdef ENABLE_K10
+                if (MENU_IsPositionItem(UI_MENU_GetCurrentMenuId()) && gMenuPosLon)
+                {   // the longitude's first character: back to the latitude
+                    MENU_PositionBack();
+                    return;
+                }
+#endif
                 goto Skip;
+            }
 
             if (edit_index > 0)
             {   // step back one character while editing the channel name
@@ -2180,8 +2257,11 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
             gMdcEditIndex = 0;
             gMdcEditActive = true;
         }
-        if (m == MENU_APRS_CALL || m == MENU_APRS_CMT)
+        if (m == MENU_APRS_CALL || m == MENU_APRS_CMT || MENU_IsPositionItem(m))
+        {
+            gMenuPosLon = false;
             MENU_EditStart();       /* the text is edited at once */
+        }
 #endif
         return;
     }
@@ -2218,10 +2298,16 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
                 return;
             }
 
+#ifdef ENABLE_K10
+            if (MENU_IsPositionItem(UI_MENU_GetCurrentMenuId()) && !MENU_PositionNext())
+                return;
+#endif
+
             // exit
             gFlagAcceptSetting  = false;
             gAskForConfirmation = 0;
-            if (memcmp(edit_original, edit, sizeof(edit_original)) == 0) {
+            if (memcmp(edit_original, edit, sizeof(edit_original)) == 0 &&
+                !MENU_IsPositionItem(UI_MENU_GetCurrentMenuId())) {
                 // no change - drop it
                 gIsInSubMenu = false;
             }
@@ -2357,8 +2443,11 @@ static void MENU_Key_STAR(const bool bKeyPressed, const bool bKeyHeld)
 
         if (edit_index < MENU_EditLen())
         {
-            edit[edit_index] = !bKeyHeld ? '-' : '*';
-            edit_last_key = 255;
+            if (!MENU_IsPositionItem(UI_MENU_GetCurrentMenuId()))
+            {
+                edit[edit_index] = !bKeyHeld ? '-' : '*';
+                edit_last_key = 255;
+            }
 
             gRequestDisplayScreen = DISPLAY_MENU;
         }
@@ -2459,7 +2548,21 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
 
     if (MENU_IsEditingText())
     {   // change the character
-        if (edit_index < MENU_EditLen() && Direction != 0)
+        if (edit_index < MENU_EditLen() && Direction != 0 && MENU_IsPositionItem(UI_MENU_GetCurrentMenuId()))
+        {   // coordinate: a digit up/down, or the other hemisphere on the last character
+            char *const c = &edit[edit_index];
+            if (edit_index == MENU_EditLen() - 1)
+            {
+                static const char pair[] = "NSEW";
+                const char *const p = strchr(pair, *c);
+                if (p)
+                    *c = pair[(p - pair) ^ 1];
+            }
+            else
+                *c = (char)('0' + (*c - '0' + Direction + 10) % 10);
+            gRequestDisplayScreen = DISPLAY_MENU;
+        }
+        else if (edit_index < MENU_EditLen() && Direction != 0)
         {
             const char   unwanted[] = "$%&!\"':;?^`|{}_";
             char         c          = edit[edit_index] + Direction;
@@ -2617,6 +2720,14 @@ void MENU_ProcessKeys(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 
                 if (edit_index < MENU_EditLen())
                 {
+#ifdef ENABLE_K10
+                    if (MENU_IsPositionItem(UI_MENU_GetCurrentMenuId()))
+                    {
+                        if (!bKeyHeld)
+                            MENU_PositionFromFix();
+                        break;
+                    }
+#endif
                     if (bKeyHeld)
                         edit[edit_index] = '#';
 

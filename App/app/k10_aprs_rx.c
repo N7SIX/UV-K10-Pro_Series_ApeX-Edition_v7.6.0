@@ -12,6 +12,7 @@
  * 中断里只解,好帧放进 pend(一帧),主循环(APRS_PollUart)取走记日志。3 个判决器解出同一帧时
  * 按长度 + FCS 在 1 秒内去重。 */
 #include "app/k10_aprs_rx.h"
+#include "driver/k10_ble.h"
 
 #ifdef ENABLE_K10
 
@@ -30,7 +31,6 @@
 #define PLL_SHIFT 2
 #define NSL       3
 #define FRAME_MIN 18u
-#define FCS_GOOD  0xF0B8u
 
 static const int8_t cm[NB] = { 127, 107, 53, -18, -83, -122, -122, -83, -18, 53, 107 };
 static const int8_t sm[NB] = { 0, 69, 116, 126, 96, 36, -36, -96, -126, -116, -69 };
@@ -40,7 +40,7 @@ static const uint8_t wa[NSL] = { 2, 1, 3 }, wb[NSL] = { 3, 1, 2 };
 
 typedef struct {
     int32_t  dprev, phase;
-    uint16_t n, crc;
+    uint16_t n;
     uint8_t  last, sr, ones, byte, nb, inframe;
     uint8_t  buf[ARX_MAX];
 } sl_t;
@@ -94,9 +94,11 @@ static void hdlc_bit(sl_t *m, uint8_t b)
 {
     m->sr = (uint8_t)((m->sr >> 1) | (b << 7));
     if (m->sr == 0x7Eu) {
-        if (m->inframe && m->n >= FRAME_MIN && m->crc == FCS_GOOD && is_ui(m->buf, m->n))
+        if (m->inframe && m->n >= FRAME_MIN &&
+            K10_BLE_Crc8408(m->buf, (uint16_t)(m->n - 2u)) == (uint16_t)(m->buf[m->n - 2u] | (m->buf[m->n - 1u] << 8)) &&
+            is_ui(m->buf, m->n))
             accept(m);
-        m->inframe = 1; m->n = 0; m->crc = 0xFFFFu;
+        m->inframe = 1; m->n = 0;
         m->ones = m->byte = m->nb = 0;
         return;
     }
@@ -111,10 +113,6 @@ static void hdlc_bit(sl_t *m, uint8_t b)
     m->byte |= (uint8_t)(b << m->nb);
     if (++m->nb == 8u) {
         if (m->n < ARX_MAX) {
-            uint16_t c = m->crc ^ m->byte;                             /* CRC-16/X.25 */
-            for (uint8_t i = 0; i < 8u; i++)
-                c = (c & 1u) ? (uint16_t)((c >> 1) ^ 0x8408u) : (uint16_t)(c >> 1);
-            m->crc = c;
             m->buf[m->n++] = m->byte;
         } else {
             m->inframe = 0;

@@ -333,6 +333,7 @@ extern char              edit_original[17];
 extern char              edit[17];
 extern int               edit_index;
 extern bool              edit_is_uppercase;
+extern bool              gMenuPosLon;   // APPos: the longitude is being typed (else the latitude)
 
 void UI_DisplayMenu(void);
 int UI_MENU_GetCurrentMenuId();

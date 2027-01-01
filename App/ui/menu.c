@@ -773,10 +773,10 @@ char    edit_original[17]; // a copy of the text before editing so that we can e
 char    edit[17];
 int     edit_index;
 bool    edit_is_uppercase = false;
-
+bool    gMenuPosLon = false;
 /* The text being edited (channel name, APRS callsign or comment): its len
  * characters, a mark under each, a cursor under the current one, and the case. */
-static void MENU_DrawEditBox(unsigned int x1, uint8_t len)
+static void MENU_DrawEditBox(unsigned int x1, uint8_t len, bool showCase)
 {
     UI_PrintString(edit, x1, 0, 2, 8);
     if (edit_index >= len)
@@ -795,7 +795,8 @@ static void MENU_DrawEditBox(unsigned int x1, uint8_t len)
             UI_DrawPixelBuffer(gFrameBuffer, x + 3, 29, 1);
         }
     }
-    UI_PrintStringSmallNormal(edit_is_uppercase ? "ABC" : "abc", 77, 0, 4);
+    if (showCase)
+        UI_PrintStringSmallNormal(edit_is_uppercase ? "ABC" : "abc", 77, 0, 4);
 }
 static void UI_MENU_DrawTopRightRoundedBadge(const char *text, const uint8_t line, const bool center_in_area, const uint8_t area_x1, const uint8_t area_x2)
 {
@@ -1388,7 +1389,7 @@ void UI_DisplayMenu(void)
                 }
                 else
                 {   // show the channel name being edited
-                    MENU_DrawEditBox(menu_item_x1, 10);
+                    MENU_DrawEditBox(menu_item_x1, 10, true);
                 }
 
                 if (!gAskForConfirmation)
@@ -1560,11 +1561,16 @@ void UI_DisplayMenu(void)
 #ifdef ENABLE_K10_APRS
         case MENU_APRS_CALL:
         case MENU_APRS_CMT:
+        case MENU_APRS_POS:
             if (!gIsInSubMenu)
                 edit_index = -1;
             if (edit_index >= 0)
-            {   // editing the text
-                MENU_DrawEditBox(menu_item_x1, m == MENU_APRS_CALL ? CALL_MAX : 10);
+            {   // editing the text; APPos: the latitude, then the longitude
+                MENU_DrawEditBox(menu_item_x1,
+                                 m == MENU_APRS_CALL ? CALL_MAX : m == MENU_APRS_POS ? (gMenuPosLon ? 8 : 7) : 10,
+                                 m != MENU_APRS_POS);
+                if (m == MENU_APRS_POS)
+                    UI_PrintStringSmallNormal(gMenuPosLon ? "LON" : "LAT", 77, 0, 4);
                 already_printed = true;
             }
             else if (m == MENU_APRS_CALL)
@@ -1572,7 +1578,7 @@ void UI_DisplayMenu(void)
                 char call[CALL_MAX + 1];
                 sprintf(String, "%s", APRS_CallEffective(call) ? call : "NOT SET");
             }
-            else
+            else if (m == MENU_APRS_CMT)
             {   // the comment, wrapped to the width of the menu area
                 char cmt[APRS_COMMENT_MAX + 1];
                 APRS_CommentGet(cmt, sizeof(cmt));
@@ -1586,21 +1592,11 @@ void UI_DisplayMenu(void)
                     String[k] = '\0';
                 }
             }
-            break;
-        case MENU_APRS_POS:
-            {
-                /* gCfg.pos holds DDMMhh DDDMMhh digits directly */
-                uint8_t la_dd = gCfg.pos[0] * 10 + gCfg.pos[1];
-                uint8_t la_mm = gCfg.pos[2] * 10 + gCfg.pos[3];
-                uint8_t la_hh = gCfg.pos[4] * 10 + gCfg.pos[5];
-                uint8_t lo_ddd = gCfg.pos[6] * 100 + gCfg.pos[7] * 10 + gCfg.pos[8];
-                uint8_t lo_mm = gCfg.pos[9] * 10 + gCfg.pos[10];
-                uint8_t lo_hh = gCfg.pos[11] * 10 + gCfg.pos[12];
-                sprintf(String, "%c%02u%02u.%02u\n%c%03u%02u.%02u",
-                        (gCfg.hemi & 1u) ? 'S' : 'N',
-                        la_dd, la_mm, la_hh,
-                        (gCfg.hemi & 2u) ? 'W' : 'E',
-                        lo_ddd, lo_mm, lo_hh);
+            else
+            {   // the stored position, as typed: "DDMMhhN" over "DDDMMhhE"
+                APRS_PositionText(false, String);
+                String[7] = '\n';
+                APRS_PositionText(true, String + 8);
             }
             break;
         case MENU_APRS_TX:

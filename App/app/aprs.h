@@ -66,10 +66,6 @@ void     APRS_Init(void);                /* loads the settings from flash */
 void     APRS_Service500ms(void);        /* beacon interval timer */
 void     APRS_SaveConfig(void);          /* persist gCfg */
 
-/* Position the TX beacon uses, per the APRSPs source, in centi-arcseconds
- * (360000 per degree). False when that source has no position. */
-bool     APRS_Position(int32_t *lat_cas, int32_t *lon_cas);
-
 /* Send one frame now (menu APTx). False when it cannot go out: no callsign
  * or position, TX not allowed, or the channel busy. */
 bool     APRS_SendManual(void);
@@ -108,9 +104,16 @@ uint8_t  APRS_CommentLenGet(void);
 void     APRS_CommentGet(char *out, uint8_t size);
 void     APRS_CommentSet(const char *cmt, uint8_t len);
 
-/* Stored (FIX) position, centi-arcseconds. Get: false when none was stored. */
-bool     APRS_PositionSet(int32_t lat_cas, int32_t lon_cas);
-bool     APRS_PositionGet(int32_t *lat_cas, int32_t *lon_cas);
-bool     APRS_PositionCapture(void);     /* store the current GNSS fix; false without a fix */
+/* Stored (FIX) position, used when the APRSPs source is FIX; all digits 0 means
+ * none stored. Entered by hand (menu APPos) as text, one coordinate each:
+ * latitude "DDMMhhN" (N/S), longitude "DDDMMhhE" (E/W); DD degrees, MM minutes,
+ * hh hundredths of a minute. `out` holds 9 characters.
+ * PositionText: the stored coordinate; PositionFix: the current GNSS fix (false
+ * without one). PositionValid: whether the text is a valid coordinate.
+ * PositionSet: stores both; false (nothing changed) when either is invalid. */
+void     APRS_PositionText(bool longitude, char *out);
+bool     APRS_PositionFix(bool longitude, char *out);
+bool     APRS_PositionValid(bool longitude, const char *text);
+bool     APRS_PositionSet(const char *lat, const char *lon);
 
 #endif /* APP_APRS_H */

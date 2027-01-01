@@ -29,6 +29,7 @@
 #include "app/k10_gps.h"
 #include "driver/bk4819.h"
 #include "driver/gpio.h"
+#include "driver/k10_ble.h"
 #include "driver/py25q16.h"
 #include "frequencies.h"
 #include "functions.h"
@@ -216,91 +217,122 @@ void APRS_CommentSet(const char *cmt, uint8_t len)
 }
 
 /* ---------------------------------------------------------- position */
-/* Digits <-> centi-arcseconds: 100 units per arc-minute, 6000 per degree and
- * 360000 per degree in centi-arcseconds (60 per unit). */
-static void coordDigits(uint8_t *d, uint32_t cas, bool longitude)
+/* Digits DDMMhh / DDDMMhh from centi-arcseconds (360000 per degree): 100 units
+ * per arc-minute, 6000 per degree, 60 centi-arcseconds per unit. */
+static void putDec(uint8_t *d, uint32_t v, uint8_t n)   /* v as n decimal digits */
+{
+    while (n--) {
+        d[n] = (uint8_t)(v % 10u);
+        v /= 10u;
+    }
+}
+
+static void __attribute__((noinline)) coordDigits(uint8_t *d, uint32_t cas, bool longitude)
 {
     const uint32_t units = (cas + 30u) / 60u;
-    const uint32_t degrees = units / 6000u, minutes = units % 6000u;
-    if (longitude) {
-        *d++ = (uint8_t)(degrees / 100u);
-        *d++ = (uint8_t)((degrees / 10u) % 10u);
-        *d++ = (uint8_t)(degrees % 10u);
-    } else {
-        *d++ = (uint8_t)(degrees / 10u);
-        *d++ = (uint8_t)(degrees % 10u);
-    }
-    d[0] = (uint8_t)(minutes / 1000u);
-    d[1] = (uint8_t)((minutes / 100u) % 10u);
-    d[2] = (uint8_t)((minutes / 10u) % 10u);
-    d[3] = (uint8_t)(minutes % 10u);
+    const uint8_t degDigits = longitude ? 3u : 2u;
+    putDec(d, units / 6000u, degDigits);
+    putDec(d + degDigits, units % 6000u, 4);
 }
 
-static int32_t casFromDigits(const uint8_t *d, uint8_t degDigits, bool negative)
+/* A GNSS / phone position (microdegrees) as digits and hemisphere bits. */
+static void udeDigits(uint8_t *pos, uint8_t *hemi, int32_t la, int32_t lo)
 {
-    int32_t degrees = 0, minutes = 0;
-    for (uint8_t i = 0; i < degDigits; i++)
-        degrees = degrees * 10 + d[i];
-    for (uint8_t i = degDigits; i < degDigits + 4u; i++)
-        minutes = minutes * 10 + d[i];
-    const int32_t cas = (degrees * 6000 + minutes) * 60;
-    return negative ? -cas : cas;
+    const uint32_t a = (uint32_t)(la < 0 ? -la : la), b = (uint32_t)(lo < 0 ? -lo : lo);
+    coordDigits(pos, a / 25u * 9u + (a % 25u) * 9u / 25u, false);      /* x 0.36 without overflow */
+    coordDigits(pos + LAT_DIGITS, b / 25u * 9u + (b % 25u) * 9u / 25u, true);
+    *hemi = (uint8_t)((la < 0 ? 1u : 0u) | (lo < 0 ? 2u : 0u));
 }
 
-bool APRS_PositionSet(int32_t lat_cas, int32_t lon_cas)
-{
-    if (lat_cas < -90 * 360000 || lat_cas > 90 * 360000 ||
-        lon_cas < -180 * 360000 || lon_cas > 180 * 360000)
-        return false;
-    coordDigits(gCfg.pos, (uint32_t)(lat_cas < 0 ? -lat_cas : lat_cas), false);
-    coordDigits(gCfg.pos + LAT_DIGITS, (uint32_t)(lon_cas < 0 ? -lon_cas : lon_cas), true);
-    gCfg.hemi = (uint8_t)((lat_cas < 0 ? 1u : 0u) | (lon_cas < 0 ? 2u : 0u));
-    cfgSave();
-    return true;
-}
-
-bool APRS_PositionGet(int32_t *lat_cas, int32_t *lon_cas)
-{
-    uint8_t any = 0;                    /* all digits 0 = nothing stored */
-    for (uint8_t i = 0; i < POS_DIGITS; i++)
-        any |= gCfg.pos[i];
-    if (!any)
-        return false;
-    *lat_cas = casFromDigits(gCfg.pos, 2, gCfg.hemi & 1u);
-    *lon_cas = casFromDigits(gCfg.pos + LAT_DIGITS, 3, gCfg.hemi & 2u);
-    return true;
-}
-
-/* microdegrees -> centi-arcseconds (x 0.36 without overflow) */
-static void udeToCas(int32_t la, int32_t lo, int32_t *lat_cas, int32_t *lon_cas)
-{
-    *lat_cas = la / 25 * 9 + (la % 25) * 9 / 25;
-    *lon_cas = lo / 25 * 9 + (lo % 25) * 9 / 25;
-}
-
-bool APRS_PositionCapture(void)
-{
-    int32_t la, lo, lat_cas, lon_cas;
-    if (!K10_GPS_Pos(&la, &lo))
-        return false;
-    udeToCas(la, lo, &lat_cas, &lon_cas);
-    return APRS_PositionSet(lat_cas, lon_cas);
-}
-
-bool APRS_Position(int32_t *lat_cas, int32_t *lon_cas)
+/* The position the beacon sends, per the APRSPs source. False when that
+ * source has none (no fix; nothing stored: all digits 0). */
+static bool framePosition(uint8_t *pos, uint8_t *hemi)
 {
     int32_t la, lo;
-    switch (gSetting_k10_aprs_pos) {
-    case APRS_POS_FIX:
-        return APRS_PositionGet(lat_cas, lon_cas);
-    case APRS_POS_BT:
-        if (!K10_GPS_PhonePos(&la, &lo)) return false;
-        break;
-    default:
-        if (!K10_GPS_Pos(&la, &lo)) return false;
-        break;
+    if (gSetting_k10_aprs_pos == APRS_POS_FIX) {
+        uint8_t any = 0;
+        for (uint8_t i = 0; i < POS_DIGITS; i++)
+            any |= gCfg.pos[i];
+        memcpy(pos, gCfg.pos, POS_DIGITS);
+        *hemi = gCfg.hemi;
+        return any != 0;
     }
-    udeToCas(la, lo, lat_cas, lon_cas);
+    if (!(gSetting_k10_aprs_pos == APRS_POS_BT ? K10_GPS_PhonePos(&la, &lo) : K10_GPS_Pos(&la, &lo)))
+        return false;
+    udeDigits(pos, hemi, la, lo);
+    return true;
+}
+
+/* One coordinate of pos/hemi as "DDMMhhN" / "DDDMMhhE". */
+static void coordText(const uint8_t *pos, uint8_t hemi, bool longitude, char *out)
+{
+    const uint8_t len = longitude ? POS_DIGITS - LAT_DIGITS : LAT_DIGITS;
+    const uint8_t *d = pos + (longitude ? LAT_DIGITS : 0u);
+    for (uint8_t i = 0; i < len; i++)
+        out[i] = (char)('0' + d[i]);
+    out[len] = (longitude ? "EW" : "NS")[(hemi >> longitude) & 1u];
+    out[len + 1u] = '\0';
+}
+
+void APRS_PositionText(bool longitude, char *out)
+{
+    coordText(gCfg.pos, gCfg.hemi, longitude, out);
+}
+
+bool APRS_PositionFix(bool longitude, char *out)
+{
+    int32_t la, lo;
+    uint8_t pos[POS_DIGITS], hemi;
+    if (!K10_GPS_Pos(&la, &lo))
+        return false;
+    udeDigits(pos, &hemi, la, lo);
+    coordText(pos, hemi, longitude, out);
+    return true;
+}
+
+/* A typed coordinate to its digits and hemisphere bit; false when invalid. */
+static bool coordParse(bool longitude, const char *text, uint8_t *d, uint8_t *hemiBit)
+{
+    const uint8_t degDigits = longitude ? 3u : 2u;
+    const uint8_t len = (uint8_t)(degDigits + 4u);
+    const char *const hs = longitude ? "EW" : "NS";
+    const char *const h = text[len] ? strchr(hs, text[len]) : NULL;
+    uint16_t degrees = 0;
+    if (!h)
+        return false;
+    for (uint8_t i = 0; i < len; i++) {
+        if (text[i] < '0' || text[i] > '9')
+            return false;
+        d[i] = (uint8_t)(text[i] - '0');
+        if (i < degDigits)
+            degrees = (uint16_t)(degrees * 10u + d[i]);
+    }
+    const uint8_t minutes = (uint8_t)(d[degDigits] * 10u + d[degDigits + 1u]);
+    const uint8_t hundredths = (uint8_t)(d[degDigits + 2u] * 10u + d[degDigits + 3u]);
+    const uint16_t maxDegrees = longitude ? 180u : 90u;
+    if (degrees > maxDegrees || minutes > 59u || (degrees == maxDegrees && (minutes || hundredths)))
+        return false;
+    *hemiBit = (uint8_t)(h - hs);
+    return true;
+}
+
+bool APRS_PositionValid(bool longitude, const char *text)
+{
+    uint8_t d[POS_DIGITS - LAT_DIGITS], h;
+    return coordParse(longitude, text, d, &h);
+}
+
+bool APRS_PositionSet(const char *lat, const char *lon)
+{
+    uint8_t pos[POS_DIGITS], la, lo;
+    if (!coordParse(false, lat, pos, &la) || !coordParse(true, lon, pos + LAT_DIGITS, &lo))
+        return false;
+    const uint8_t hemi = (uint8_t)(la | (lo << 1));
+    if (memcmp(pos, gCfg.pos, POS_DIGITS) || hemi != gCfg.hemi) {
+        memcpy(gCfg.pos, pos, POS_DIGITS);
+        gCfg.hemi = hemi;
+        cfgSave();
+    }
     return true;
 }
 
@@ -343,14 +375,10 @@ static const char DIGI[3][5] = { {'W','I','D','E','1'}, {'W','I','D','E','2'}, {
 static uint8_t build(void)
 {
     char call[CALL_MAX + 1u];
-    int32_t la, lo;
+    uint8_t pos[POS_DIGITS], hemi;
     const uint8_t n = APRS_CallEffective(call);
-    if (!n || !APRS_Position(&la, &lo))
+    if (!n || !framePosition(pos, &hemi))
         return 0;
-
-    uint8_t pos[POS_DIGITS];
-    coordDigits(pos, (uint32_t)(la < 0 ? -la : la), false);
-    coordDigits(pos + LAT_DIGITS, (uint32_t)(lo < 0 ? -lo : lo), true);
 
     const uint8_t path = gCfg.path;
     const uint8_t hops = path == 2u ? 2u : path ? 1u : 0u;
@@ -363,20 +391,14 @@ static uint8_t build(void)
     *f++ = 0x03;                                             /* UI frame */
     *f++ = 0xF0;                                             /* no layer 3 */
     *f++ = '!';                                              /* position, no messaging */
-    f = putCoord(f, pos, LAT_DIGITS, la < 0 ? 'S' : 'N');
+    f = putCoord(f, pos, LAT_DIGITS, "NS"[hemi & 1u]);
     *f++ = gCfg.sym[0];
-    f = putCoord(f, pos + LAT_DIGITS, POS_DIGITS - LAT_DIGITS, lo < 0 ? 'W' : 'E');
+    f = putCoord(f, pos + LAT_DIGITS, POS_DIGITS - LAT_DIGITS, "EW"[hemi >> 1]);
     *f++ = gCfg.sym[1];
     memcpy(f, gCfg.cmt, gCfg.cmt_len);
     f += gCfg.cmt_len;
 
-    uint16_t c = 0xFFFFu;                                    /* CRC-16/X.25 */
-    for (const uint8_t *p = g.frm; p < f; p++) {
-        c ^= *p;
-        for (uint8_t b = 0; b < 8u; b++)
-            c = (c & 1u) ? (uint16_t)((c >> 1) ^ 0x8408u) : (uint16_t)(c >> 1);
-    }
-    c ^= 0xFFFFu;
+    const uint16_t c = K10_BLE_Crc8408(g.frm, (uint16_t)(f - g.frm));   /* CRC-16/X.25 */
     *f++ = (uint8_t)c;
     *f++ = (uint8_t)(c >> 8);
     return (uint8_t)(f - g.frm);
@@ -416,7 +438,7 @@ static void sendBit(uint8_t b)
 }
 
 /* one byte LSB first; inside the frame a 0 is stuffed after five 1s */
-static void sendByte(uint8_t v, bool stuff)
+static void __attribute__((noinline)) sendByte(uint8_t v, bool stuff)
 {
     for (uint8_t i = 0; i < 8u; i++) {
         const uint8_t b = (uint8_t)(v & 1u);
