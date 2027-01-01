@@ -135,7 +135,7 @@
                 "ENABLE_FEAT_F4HWN_OVERLAY_BEAM": true,
                 "ENABLE_FEAT_F4HWN_MULTIBOOT": true,
                 "ENABLE_FEAT_F4HWN_MULTIBOOT_HOT_CFG": true,
-                "ENABLE_FEAT_F4HWN_MULTIBOOT_OVERLAY": true,
+                "ENABLE_FEAT_F4HWN_MULTIBOOT_OVERLAY": false,
                 "ENABLE_FLASHLIGHT": false,
                 "ENABLE_SWD": false,
                 "EDITION_STRING": "ApeXLabs",

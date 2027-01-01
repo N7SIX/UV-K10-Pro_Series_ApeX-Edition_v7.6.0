@@ -142,35 +142,26 @@ const char gSubMenu_K10_APOS[][5] FW_ASSET =   /* APRS TX position, as stock */
 const char* gSubMenu_NA = "N/A";
 
 #ifdef ENABLE_K10_APRS
-const char gSubMenu_APRS_PATH[][7] FW_ASSET =
+const char gSubMenu_APRS_PATH[][16] FW_ASSET =
 {
     "DIRECT",
     "WIDE1-1",
-    "WIDE2-1",
+    "WIDE1-1\nWIDE2-1",   /* two digipeaters */
     "ARISS"
 };
 
+/* The 48 symbols of the APRS TX / APRS Edit overlay apps (apps/aprs_symbols_20.py),
+ * same order: table character, then code. */
 const char gSubMenu_APRS_SYM[][3] FW_ASSET =
 {
-    "/[",   /* digipeater */
-    "/>",   /* house */
-    "/o",   /* bicycle */
-    "/-",   /* car */
-    "\\",   /* car truck */
-    "/u",   /* motorcycle */
-    "/}",   /* van */
-    "/d",   /* car delivery */
-    "/p",   /* pedestrian */
-    "/H",   /* hurricane */
-    "/S",   /* spaceship */
-    "/l",   /* weather */
-    "/T",   /* thunderstorm */
-    "/R",   /* rain */
-    "/I",   /* ice */
-    "/M",   /* metro station */
-    "/V",   /* vehicle emv */
-    "/r",   /* rv camper */
+    "/#", "/X", "/&", "/Y", "/'", "/[", "/-", "/r",
+    "/.", "/^", "/0", "/_", "/:", "/a", "/;", "/b",
+    "/<", "/f", "/>", "\\a", "\\i", "/j", "/E", "/k",
+    "/I", "/m", "/K", "/O", "/P", "/s", "/R", "/v",
+    "/y", "/T", "/U", "/V", "\\#", "\\&", "\\-", "/W",
+    "\\_", "\\0", "E0", "/Q", "/`", "YY", "\\^", "\\Y",
 };
+_Static_assert(ARRAY_SIZE(gSubMenu_APRS_SYM) == 48u, "APRS symbol table: 48 entries");
 
 const char gSubMenu_APRS_IV[][4] FW_ASSET =
 {
@@ -624,7 +615,7 @@ static const uint8_t CatAudio[]   = {
 static const uint8_t CatRadio[]   = { MENU_SQL, MENU_STE, MENU_RP_STE, MENU_ROGER, MENU_VOX, MENU_TDR };
 static const uint8_t CatDtmf[]    = { MENU_UPCODE, MENU_DWCODE, MENU_D_ST, MENU_D_PRE, MENU_D_LIVE_DEC };
 #ifdef ENABLE_K10
-static const uint8_t CatK10[]     = { MENU_K10_GPS, MENU_K10_APOS, MENU_K10_BLE, MENU_K10_CLOCK, MENU_K10_TZ, MENU_APRS_CALL, MENU_APRS_SSID, MENU_APRS_PATH, MENU_APRS_SYM, MENU_APRS_IV, MENU_APRS_LVL, MENU_APRS_TW };
+static const uint8_t CatK10[]     = { MENU_K10_GPS, MENU_K10_APOS, MENU_K10_BLE, MENU_K10_CLOCK, MENU_K10_TZ, MENU_APRS_CALL, MENU_APRS_POS, MENU_APRS_CMT, MENU_APRS_TX, MENU_APRS_SSID, MENU_APRS_PATH, MENU_APRS_SYM, MENU_APRS_IV, MENU_APRS_LVL, MENU_APRS_TW };
 static const uint8_t CatService[] = { MENU_F_LOCK, MENU_BATCAL, MENU_RESET };
 #else
 static const uint8_t CatService[] = { MENU_F_LOCK, MENU_350EN, MENU_BATCAL, MENU_BATTYP, MENU_SET_NAV, MENU_RESET };
@@ -783,6 +774,29 @@ char    edit[17];
 int     edit_index;
 bool    edit_is_uppercase = false;
 
+/* The text being edited (channel name, APRS callsign or comment): its len
+ * characters, a mark under each, a cursor under the current one, and the case. */
+static void MENU_DrawEditBox(unsigned int x1, uint8_t len)
+{
+    UI_PrintString(edit, x1, 0, 2, 8);
+    if (edit_index >= len)
+        return;
+    uint8_t x = x1 - 1;
+    for (uint8_t i = 0; i < len; i++, x += 8)
+    {
+        if (i != edit_index)
+        {
+            if (edit[i] != 'g' && edit[i] != 'j')
+                UI_DrawLineBuffer(gFrameBuffer, x, 29, x + 6, 29, 1);
+        }
+        else
+        {
+            UI_DrawLineBuffer(gFrameBuffer, x + 2, 30, x + 4, 30, 1);
+            UI_DrawPixelBuffer(gFrameBuffer, x + 3, 29, 1);
+        }
+    }
+    UI_PrintStringSmallNormal(edit_is_uppercase ? "ABC" : "abc", 77, 0, 4);
+}
 static void UI_MENU_DrawTopRightRoundedBadge(const char *text, const uint8_t line, const bool center_in_area, const uint8_t area_x1, const uint8_t area_x2)
 {
     const size_t length = strlen(text);
@@ -1374,30 +1388,7 @@ void UI_DisplayMenu(void)
                 }
                 else
                 {   // show the channel name being edited
-                    //UI_PrintString(edit, menu_item_x1, 0, 2, 8);
-                    UI_PrintString(edit, menu_item_x1, menu_item_x2, 2, 8);
-                    if (edit_index < 10) {
-                        // UI_PrintString("^", menu_item_x1 - 1 + (8 * edit_index),0, 4, 8); // show the cursor
-                        uint8_t x = menu_item_x1 - 1;
-                        for (uint8_t i = 0; i < 10; i++) 
-                        {
-                            if (i != edit_index) 
-                            {
-                                if (edit[i] != 'g' && edit[i] != 'j')
-                                {
-                                    UI_DrawLineBuffer(gFrameBuffer, x, 29, x + 6, 29, 1);
-                                }
-                            }
-                            else 
-                            {
-                                UI_DrawLineBuffer(gFrameBuffer, x + 2, 30, x + 4, 30, 1);
-                                UI_DrawPixelBuffer(gFrameBuffer, x + 3, 29, 1);
-                            }
-                            x += 8;
-                        }
-                        
-                        UI_PrintStringSmallNormal(edit_is_uppercase ? "ABC" : "abc", 77, 0, 4);
-                    }
+                    MENU_DrawEditBox(menu_item_x1, 10);
                 }
 
                 if (!gAskForConfirmation)
@@ -1568,11 +1559,52 @@ void UI_DisplayMenu(void)
 
 #ifdef ENABLE_K10_APRS
         case MENU_APRS_CALL:
-            {
-                char call[7];
-                APRS_CallGet(call);
-                sprintf(String, "%s", call[0] ? call : "N0CALL");
+        case MENU_APRS_CMT:
+            if (!gIsInSubMenu)
+                edit_index = -1;
+            if (edit_index >= 0)
+            {   // editing the text
+                MENU_DrawEditBox(menu_item_x1, m == MENU_APRS_CALL ? CALL_MAX : 10);
+                already_printed = true;
             }
+            else if (m == MENU_APRS_CALL)
+            {   // the callsign the beacon sends
+                char call[CALL_MAX + 1];
+                sprintf(String, "%s", APRS_CallEffective(call) ? call : "NOT SET");
+            }
+            else
+            {   // the comment, wrapped to the width of the menu area
+                char cmt[APRS_COMMENT_MAX + 1];
+                APRS_CommentGet(cmt, sizeof(cmt));
+                if (!cmt[0])
+                    strcpy(String, "none");
+                for (uint8_t i = 0, k = 0; cmt[i]; i++)
+                {
+                    if (i && i % 9 == 0)
+                        String[k++] = '\n';
+                    String[k++] = cmt[i];
+                    String[k] = '\0';
+                }
+            }
+            break;
+        case MENU_APRS_POS:
+            {
+                /* gCfg.pos holds DDMMhh DDDMMhh digits directly */
+                uint8_t la_dd = gCfg.pos[0] * 10 + gCfg.pos[1];
+                uint8_t la_mm = gCfg.pos[2] * 10 + gCfg.pos[3];
+                uint8_t la_hh = gCfg.pos[4] * 10 + gCfg.pos[5];
+                uint8_t lo_ddd = gCfg.pos[6] * 100 + gCfg.pos[7] * 10 + gCfg.pos[8];
+                uint8_t lo_mm = gCfg.pos[9] * 10 + gCfg.pos[10];
+                uint8_t lo_hh = gCfg.pos[11] * 10 + gCfg.pos[12];
+                sprintf(String, "%c%02u%02u.%02u\n%c%03u%02u.%02u",
+                        (gCfg.hemi & 1u) ? 'S' : 'N',
+                        la_dd, la_mm, la_hh,
+                        (gCfg.hemi & 2u) ? 'W' : 'E',
+                        lo_ddd, lo_mm, lo_hh);
+            }
+            break;
+        case MENU_APRS_TX:
+            sprintf(String, "SEND");
             break;
         case MENU_APRS_SSID:
             sprintf(String, "%u", (unsigned int)gSubMenuSelection);
@@ -1581,7 +1613,7 @@ void UI_DisplayMenu(void)
             sprintf(String, "%u", (unsigned int)gSubMenuSelection);
             break;
         case MENU_APRS_TW:
-            sprintf(String, "%+d dB", (int8_t)gSubMenuSelection);
+            sprintf(String, "%+d", (int8_t)gSubMenuSelection);
             break;
 #endif
 

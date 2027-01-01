@@ -89,12 +89,12 @@ add_executable(${EXE_NAME})
 
 add_subdirectory(Drivers)
 add_subdirectory(Middlewares)
+# Core's K10 linker-script generation runs Python: find it before Core is configured.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_subdirectory(Core)
 add_subdirectory(App)
 
 target_link_libraries(${EXE_NAME} Core App)
-
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(PRINTF_FORMAT_CHECK_ARGS
     --source-root "${CMAKE_SOURCE_DIR}/App"
 )
@@ -110,6 +110,10 @@ add_custom_target(check_printf_formats
     VERBATIM
 )
 add_dependencies(${EXE_NAME} check_printf_formats)
+if(ENABLE_K10)
+    add_dependencies(${EXE_NAME} k10_linker_script)
+    set_property(TARGET ${EXE_NAME} APPEND PROPERTY LINK_DEPENDS "${CMAKE_BINARY_DIR}/py32f071xb_k10.ld")
+endif()
 
 target_compile_definitions(${EXE_NAME} PRIVATE $<$<CONFIG:Debug>:DEBUG>)
 target_link_libraries(${EXE_NAME} ${TOOLCHAIN_LINK_LIBRARIES})

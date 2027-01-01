@@ -34,10 +34,9 @@ char gMdcEdit[5] = "0000";
 uint8_t gMdcEditIndex = 0;
 bool gMdcEditActive = false;
 static const uint8_t gMdcPreambleMap[8] = {0u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
-#endif
-#ifdef ENABLE_K10
 #include "app/aprs.h"
 #include "app/k10_clock.h"
+#include "app/k10_gps.h"
 #endif
 #include "app/scanner.h"
 #include "audio.h"
@@ -53,6 +52,7 @@ static const uint8_t gMdcPreambleMap[8] = {0u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
 #endif
 #include "font.h"
 #include "frequencies.h"
+#include "fw_assets.h"
 #ifdef ENABLE_FEAT_F4HWN_MULTIBOOT_HOT_CFG
     #include "functions.h"
 #endif
@@ -338,13 +338,25 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
         case MENU_MDC_PRE:
             *pMax = 7;
             break;
+        case MENU_APRS_POS:
+            *pMin = 0;
+            *pMax = 0;  /* single action: capture current GNSS fix as FIX position */
+            break;
+        case MENU_APRS_TX:
+            *pMin = 0;
+            *pMax = 0;  /* manual TX: any value triggers one frame */
+            break;
+        case MENU_APRS_CMT:
+            *pMin = 0;
+            *pMax = APRS_COMMENT_MAX;  /* comment length */
+            break;
         case MENU_APRS_TW:
             *pMin = -4;
             *pMax = 8;
             break;
 
         case MENU_APRS_SYM:
-            *pMax = 17;
+            *pMax = 47;
             break;
 #endif
 
@@ -586,7 +598,14 @@ void MENU_AcceptSetting(void)
         else if (gSubMenuSelection > setting->maximum)
             gSubMenuSelection = setting->maximum;
         *setting->value = (unsigned char)gSubMenuSelection;
-        gRequestSaveSettings = true;
+#ifdef ENABLE_K10
+        /* Persist resident APRS TX settings (gCfg) to flash. */
+        if (menu_id == MENU_APRS_IV || menu_id == MENU_APRS_LVL ||
+            menu_id == MENU_APRS_SSID || menu_id == MENU_APRS_PATH)
+            APRS_SaveConfig();
+        else
+#endif
+            gRequestSaveSettings = true;
         return;
     }
     int32_t        Min;
@@ -913,15 +932,42 @@ void MENU_AcceptSetting(void)
         }
 
         case MENU_APRS_TW:
-            gCfg.tw = (int8_t)gSubMenuSelection;
-            gRequestSaveSettings = true;
-            break;
+            APRS_TwistSet((int8_t)gSubMenuSelection);
+            return;
 
         case MENU_APRS_SYM:
-            gCfg.sym[0] = (uint8_t)gSubMenu_APRS_SYM[gSubMenuSelection][0];
-            gCfg.sym[1] = (uint8_t)gSubMenu_APRS_SYM[gSubMenuSelection][1];
-            gRequestSaveSettings = true;
-            break;
+        {
+            char sym[sizeof(gSubMenu_APRS_SYM[0])];
+            FW_ASSETS_STRCPY(sym, gSubMenu_APRS_SYM, gSubMenuSelection);   /* asset table: no direct reads */
+            APRS_SymSet((uint8_t)sym[0], (uint8_t)sym[1]);
+            return;
+        }
+
+        case MENU_APRS_POS:
+            /* capture the current GNSS fix as the stored FIX position */
+            if (!APRS_PositionCapture())
+                gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
+            return;
+
+        case MENU_APRS_TX:
+            /* manual TX: send one frame now */
+            if (!APRS_SendManual())
+                gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
+            return;
+
+        case MENU_APRS_CALL:
+        case MENU_APRS_CMT:
+        {
+            /* the text edited in place: without its trailing spaces */
+            size_t len = strlen(edit);
+            while (len > 0 && edit[len - 1] == ' ')
+                len--;
+            if (menu_id == MENU_APRS_CMT)
+                APRS_CommentSet(edit, (uint8_t)len);
+            else if (!APRS_CallSet(edit, (uint8_t)len))
+                gBeepToPlay = BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;   /* 3 to 6 letters/digits */
+            return;
+        }
 #endif
 
         case MENU_AM:
@@ -1380,6 +1426,28 @@ void MENU_ShowCurrentSetting(void)
         case MENU_APRS_TW:
             gSubMenuSelection = gCfg.tw;
             break;
+
+        case MENU_APRS_SYM:
+            for (gSubMenuSelection = 0; gSubMenuSelection < 47; gSubMenuSelection++)
+            {   /* asset table: read the entries through FW_ASSETS */
+                char sym[sizeof(gSubMenu_APRS_SYM[0])];
+                FW_ASSETS_STRCPY(sym, gSubMenu_APRS_SYM, gSubMenuSelection);
+                if (sym[0] == (char)gCfg.sym[0] && sym[1] == (char)gCfg.sym[1])
+                    break;
+            }
+            break;
+
+        case MENU_APRS_POS:
+            gSubMenuSelection = 0;
+            break;
+
+        case MENU_APRS_TX:
+            gSubMenuSelection = 0;
+            break;
+
+        case MENU_APRS_CMT:
+            gSubMenuSelection = APRS_CommentLenGet();
+            break;
 #endif
 
         case MENU_AM:
@@ -1531,11 +1599,62 @@ static const char* const char_map[10] = {
     "wxyz9"                         // KEY_9
 };
 
+static bool MENU_IsTextItem(uint8_t id)
+{   // edited as text in `edit`: the channel name and, on the K10, the APRS callsign and comment
+#ifdef ENABLE_K10
+    if (id == MENU_APRS_CALL || id == MENU_APRS_CMT)
+        return true;
+#endif
+    return id == MENU_MEM_NAME;
+}
+
+static bool MENU_IsEditingText(void)
+{
+    return gIsInSubMenu && edit_index >= 0 && MENU_IsTextItem(UI_MENU_GetCurrentMenuId());
+}
+
 static bool MENU_IsEditingName() {
-    return !gCssBackgroundScan
-        && UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME
-        && gIsInSubMenu
-        && edit_index >= 0;
+    return !gCssBackgroundScan && MENU_IsEditingText();
+}
+
+// characters of the text being edited
+static uint8_t MENU_EditLen(void)
+{
+#ifdef ENABLE_K10
+    if (UI_MENU_GetCurrentMenuId() == MENU_APRS_CALL)
+        return CALL_MAX;
+#endif
+    return 10;
+}
+
+// load `edit` with the text of the current item and start editing at its first character
+static void MENU_EditStart(void)
+{
+    const uint8_t id  = UI_MENU_GetCurrentMenuId();
+    const uint8_t len = MENU_EditLen();
+
+    if (id == MENU_MEM_NAME)
+        SETTINGS_FetchChannelName(edit, gSubMenuSelection);
+#ifdef ENABLE_K10
+    else if (id == MENU_APRS_CALL)
+        APRS_CallGet(edit);
+    else
+        APRS_CommentGet(edit, len + 1);
+#endif
+
+    // pad the text out with ' '
+    const size_t n = strlen(edit);
+    if (n < len)
+        memset(edit + n, ' ', len - n);
+    edit[len] = '\0';
+
+    edit_index = 0;  // 'edit_index' is going to be used as the cursor position
+    edit_last_key = 255;
+    edit_char_index = 0;
+    edit_is_uppercase = id != MENU_MEM_NAME;
+
+    // make a copy so we can test for change when exiting the menu item
+    memcpy(edit_original, edit, sizeof(edit_original));
 }
 
 static void MENU_Key_0_to_9(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
@@ -1582,9 +1701,9 @@ static void MENU_Key_0_to_9(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
         return;
     }
 
-    if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && edit_index >= 0)
-    {   // currently editing the channel name
-        if (edit_index >= 10)
+    if (MENU_IsEditingText())
+    {   // currently editing a text (channel name, APRS callsign or comment)
+        if (edit_index >= MENU_EditLen())
             return;
 
         uint8_t key_idx = Key - KEY_0;
@@ -2061,6 +2180,8 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
             gMdcEditIndex = 0;
             gMdcEditActive = true;
         }
+        if (m == MENU_APRS_CALL || m == MENU_APRS_CMT)
+            MENU_EditStart();       /* the text is edited at once */
 #endif
         return;
     }
@@ -2074,42 +2195,26 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
     }
 #endif
 
-    if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME)
+    if (MENU_IsTextItem(UI_MENU_GetCurrentMenuId()))
     {
         if (edit_index < 0)
         {   // enter channel name edit mode
             if (!RADIO_CheckValidChannel(gSubMenuSelection, false, 0))
                 return;
 
-            SETTINGS_FetchChannelName(edit, gSubMenuSelection);
-
-            // pad the channel name out with ' '
-            size_t len = strlen(edit);
-            if (len < 10)
-            {
-                memset(edit + len, ' ', 10 - len);
-                edit[10] = '\0';
-            }
-
-            edit_index = 0;  // 'edit_index' is going to be used as the cursor position
-            edit_last_key = 255;
-            edit_char_index = 0;
-            edit_is_uppercase = false;
-
-            // make a copy so we can test for change when exiting the menu item
-            memcpy(edit_original, edit, sizeof(edit_original));
+            MENU_EditStart();
 
             return;
         }
         else
-        if (edit_index >= 0 && edit_index < 10)
-        {   // editing the channel name characters
+        if (edit_index >= 0 && edit_index < MENU_EditLen())
+        {   // editing the characters
             edit_last_key = 255;
 
             if (bKeyHeld) {
-                edit_index = 10;
+                edit_index = MENU_EditLen();
             }
-            else if (++edit_index < 10) {
+            else if (++edit_index < MENU_EditLen()) {
                 return;
             }
 
@@ -2247,10 +2352,10 @@ static void MENU_Key_STAR(const bool bKeyPressed, const bool bKeyHeld)
 
     gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;
 
-    if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && edit_index >= 0)
-    {   // currently editing the channel name
+    if (MENU_IsEditingText())
+    {   // currently editing a text (channel name, APRS callsign or comment)
 
-        if (edit_index < 10)
+        if (edit_index < MENU_EditLen())
         {
             edit[edit_index] = !bKeyHeld ? '-' : '*';
             edit_last_key = 255;
@@ -2352,9 +2457,9 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
         Direction = -Direction;
     }
 
-    if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && gIsInSubMenu && edit_index >= 0)
+    if (MENU_IsEditingText())
     {   // change the character
-        if (edit_index < 10 && Direction != 0)
+        if (edit_index < MENU_EditLen() && Direction != 0)
         {
             const char   unwanted[] = "$%&!\"':;?^`|{}_";
             char         c          = edit[edit_index] + Direction;
@@ -2503,14 +2608,14 @@ void MENU_ProcessKeys(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
             MENU_Key_STAR(bKeyPressed, bKeyHeld);
             break;
         case KEY_F:
-            if (UI_MENU_GetCurrentMenuId() == MENU_MEM_NAME && edit_index >= 0)
-            {   // currently editing the channel name
+            if (MENU_IsEditingText())
+            {   // currently editing a text (channel name, APRS callsign or comment)
                 if (!bKeyPressed)
                     break;
 
                 gBeepToPlay = BEEP_1KHZ_60MS_OPTIONAL;
 
-                if (edit_index < 10)
+                if (edit_index < MENU_EditLen())
                 {
                     if (bKeyHeld)
                         edit[edit_index] = '#';

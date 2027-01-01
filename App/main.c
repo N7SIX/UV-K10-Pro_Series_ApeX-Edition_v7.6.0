@@ -23,6 +23,7 @@
 #ifdef ENABLE_K10
 #include "app/k10_clock.h"
 #include "app/k10_aprs.h"
+#include "app/aprs.h"
 #include "driver/keyboard.h"
 #endif
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
@@ -155,6 +156,7 @@ void Main(void)
 #ifdef ENABLE_K10
     K10_Clock_Init();
     K10_APRS_Init();
+    APRS_Init();
 #endif
 
     RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);

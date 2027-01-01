@@ -1,8 +1,9 @@
 #ifndef APP_K10_APRS_H
 #define APP_K10_APRS_H
 /* UV-K10 Pro resident APRS: what the overlay apps cannot do from the standby
- * screen. Transmitting stays in the APRS TX overlay app (it asks the position
- * through the app API, see K10_APRS_AppService).
+ * screen. The overlay APRS TX app asks the position through the app API (see
+ * K10_APRS_AppService); the resident transmitter (menu APCall..Twist, beacon
+ * timer) is app/aprs.c, which logs its frames through K10_APRS_Log.
  *  - receiving: frames decoded while squelch is open on the main screen
  *    (k10_aprs_rx.c, fed by k10_audio.c) go to the log, to the phone (stock
  *    0x02E1) and to the main-screen lines (last two stations with a position);

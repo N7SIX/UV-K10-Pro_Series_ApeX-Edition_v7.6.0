@@ -144,11 +144,12 @@ enum
     MENU_K10_CLOCK,
     MENU_K10_TZ,
     MENU_APRS_CALL,
+    MENU_APRS_POS,
+    MENU_APRS_CMT,
+    MENU_APRS_TX,
     MENU_APRS_SSID,
     MENU_APRS_PATH,
     MENU_APRS_SYM,
-    MENU_APRS_SYM0,
-    MENU_APRS_SYM1,
     MENU_APRS_IV,
     MENU_APRS_LVL,
     MENU_APRS_TW,
@@ -243,8 +244,8 @@ extern const char            gSubMenu_OFF_ON[2][4];
 extern const char            gSubMenu_K10_APOS[3][5];
 #endif
 #ifdef ENABLE_K10_APRS
-extern const char            gSubMenu_APRS_PATH[4][7];
-extern const char            gSubMenu_APRS_SYM[18][3];
+extern const char            gSubMenu_APRS_PATH[4][16];
+extern const char            gSubMenu_APRS_SYM[48][3];
 extern const char            gSubMenu_APRS_IV[7][4];
 #endif
 extern const char*                  gSubMenu_NA;

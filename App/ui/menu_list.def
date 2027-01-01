@@ -138,6 +138,9 @@
     MENU_ITEM("Clock",       MENU_K10_CLOCK     )
     MENU_ITEM("TimeZn",      MENU_K10_TZ        )
     MENU_ITEM("APCall",     MENU_APRS_CALL     ) // APRS callsign
+    MENU_ITEM("APPos",      MENU_APRS_POS      ) // APRS FIX position (lat/lon)
+    MENU_ITEM("APCmt",      MENU_APRS_CMT      ) // APRS comment text
+    MENU_ITEM("APTx",       MENU_APRS_TX       ) // APRS send one frame now
     MENU_ITEM("APSSID",     MENU_APRS_SSID     ) // APRS SSID
     MENU_ITEM("APPath",     MENU_APRS_PATH     ) // APRS digipeat path
     MENU_ITEM("APSym",      MENU_APRS_SYM      ) // APRS symbol
